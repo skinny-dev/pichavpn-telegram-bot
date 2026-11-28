@@ -819,7 +819,12 @@ TOOLS.sub_links = (() => {
       const total = Number((await one(sql`SELECT COUNT(*) AS n FROM invoice`)).n)
       const batch = await all(sql`SELECT id_invoice, username, Service_location FROM invoice ORDER BY id_invoice LIMIT 120 OFFSET ${offset}`)
       const linksByPanel = {}, errors = []
-      for (const name of [...new Set(batch.map((r) => r.Service_location))]) { const r = await panelSubLinks(name); linksByPanel[name] = r.links; if (r.error) errors.push(`${name}: ${r.error}`) }
+      const skipped = []
+      for (const name of [...new Set(batch.map((r) => r.Service_location))]) {
+        const st = panels.find((x) => x.name_panel === name)?.status
+        if (st !== 'active') { linksByPanel[name] = {}; skipped.push(`${name} (${st ?? 'unknown panel'})`); continue } // a disabled or deleted panel: its orders count as «missing», the map is built from the panels that work
+        const r = await panelSubLinks(name); linksByPanel[name] = r.links; if (r.error) errors.push(`${name}: ${r.error}`)
+      }
       const out = [], miss = []
       let used = 0, taken = 0
       for (const r of batch) {
@@ -829,7 +834,7 @@ TOOLS.sub_links = (() => {
         taken++; if (line === undefined) miss.push(1); else { out.push(line); used += line.length + 1 }
       }
       const next = offset + taken
-      return { offset, next: next < total ? next : null, total, count: out.length, missing: miss.length, errors, text: out.join('\n') }
+      return { offset, next: next < total ? next : null, total, count: out.length, missing: miss.length, errors, skipped, text: out.join('\n') }
     }
     const out = { bot_domain: domain || 'NOT SET (config:domainhosts)' }
     if (domain) out.bot_domain_answers = await probe(`https://${domain}/`)
@@ -846,6 +851,7 @@ TOOLS.sub_links = (() => {
     if (domain && out.bot_domain_answers && !out.bot_domain_answers.reachable && proxiedPanels.length) verdict.push(`the bot domain ${domain} does NOT answer from the cloud, and ${proxiedPanels.length} panel(s) still give customers links on it: those imports and refreshes fail`)
     if (domain && out.bot_domain_answers && out.bot_domain_answers.reachable && out.bot_domain_answers.http >= 500) verdict.push(`the bot domain answers with HTTP ${out.bot_domain_answers.http}`)
     for (const p of out.panels) if (p.panel_answers && !p.panel_answers.reachable) verdict.push(`panel «${p.name}» does not answer: ${p.panel_answers.error}`)
+    for (const p of out.panels) if (p.status === 'active' && p.sub_host_answers && typeof p.sub_host_answers === 'object' && !p.sub_host_answers.reachable) verdict.push(`the subscription host ${p.sub_host} of the ACTIVE panel «${p.name}» fails from the cloud: ${p.sub_host_answers.error}${/TLS|certificate/i.test(p.sub_host_answers.error) ? ' — an expired or wrong certificate makes every app refuse the link (check: certbot certificates)' : ''}`)
     if (!proxiedPanels.length && out.panels.length) verdict.push('new links come straight from the panel (native). Old links that customers already hold may still point to the bot domain: check that domain.')
     out.verdict = verdict.length ? verdict : ['nothing obviously wrong from here']
     out.fix = 'old links on a dead domain: point that domain at the PasarGuard server and serve a redirect map (pasarguard/README.md §3); build the map with scripts/sub_map.sh'
