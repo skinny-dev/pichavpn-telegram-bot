@@ -16,6 +16,7 @@ Apps still receive their configs; the page is only what a browser sees.
 On the bot server: `php scripts/sub_mode.php native`
 
 ## 3) Old links (fa-bot…/sub/<order>) when the bot server goes away
-1. bot server: `php scripts/sub_links_map.php` → copy /root/picha-sub-map.txt to the PasarGuard server as /etc/apache2/picha-sub-map.txt
+0. check first (from the project folder where `npx tgcloud` works): `npx tgcloud run endpoints/admin_report '{"tool":"sub_links"}'` — it says whether the bot domain answers and what links customers get
+1. build the map WITHOUT the old PHP server: in the project folder `bash sub_map.sh` (scripts/sub_map.sh; it asks the bot for every order and the panels for every user's link) → `picha-sub-map.txt`; copy it to the PasarGuard server as /etc/apache2/picha-sub-map.txt (it holds private links: chmod 600, delete the local copy). Run it again later to include newer orders.
 2. PasarGuard server: certificate for fa-bot.theownlypwcha.top, then `cp apache-sub-redirect.conf /etc/apache2/sites-available/picha-sub.conf && a2enmod rewrite ssl && a2ensite picha-sub && apache2ctl configtest && systemctl reload apache2`
 3. point fa-bot.theownlypwcha.top to the PasarGuard server's IP.

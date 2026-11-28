@@ -1,10 +1,10 @@
 // ONE CLI-only diagnostics endpoint (the platform allows at most 100 modules per app, so the seven small admin_* endpoints live here as «tools»).
-//   npx tgcloud run endpoints/admin_report '{"tool":"diag"}'   tools: diag, problems, fees, marketers, partner_prices, partner_rules, servers, channel_stats, support_export, activity, payments, tetra
+//   npx tgcloud run endpoints/admin_report '{"tool":"diag"}'   tools: diag, problems, fees, marketers, partner_prices, partner_rules, sub_links, servers, channel_stats, support_export, activity, payments, tetra
 // Each tool is the unchanged endpoint it replaces (admin_diag, admin_servers, admin_channel_stats, admin_support_export, admin_activity, admin_payments, admin_tetra); the Mini App can never call it.
 import { EndpointError, fetch } from 'sdk'
 import { systemContext } from '../lib/bot.js' // first: bot.js and the routes import each other and only load in this order
 import { broadcastTick } from '../lib/broadcast.js'
-import { dataUser, panelGet } from '../lib/panel.js'
+import { dataUser, panelGet, panelSubLinks, buildSubMapLines, subLink, nativeSubUrl } from '../lib/panel.js'
 import { all, kvGet, kvSet, one, run, sql } from '../lib/db.js'
 import { productName, hasNameTokens } from '../lib/php.js'
 import { healthGet } from '../lib/gatehealth.js'
@@ -798,6 +798,57 @@ TOOLS.partner_rules = (() => {
     out.brand_name = { on: br.on, from_tier: `${br.minName} (${br.minPct}%)`, format: '{name}_{7 digits}, e.g. mobile_aria_3948945', how_to_change: '{"tool":"partner_rules","brand_on":true,"brand_min":"<tier id>"} (tier ids: ' + tiers.map((x) => x.id).join(', ') + ')' }
     out.rules = { first_tier_percent: tiers[0].pct, min_first_charge_toman: await minChargeGet(), default_min_charge_toman: DEFAULT_MIN_CHARGE, referred: 'marketer link (ag_ / campaign code) or an invitation from us → the first tier at once', walk_in: 'no marketer → partner list at once, the tier percent and the welcome package only after the first charge of min_first_charge_toman' }
     out.partners_waiting_for_first_charge = waiting
+    return out
+  }
+  return main
+})()
+
+// sub_links: why can't customers import their subscription? Shows which domain the links point to, whether that domain (and the panels) answer from the cloud, what the bot shows
+// customers today, and (map mode) the old-link map «order → panel link» for a redirect server. Read-only.
+//   npx tgcloud run endpoints/admin_report '{"tool":"sub_links"}'
+//   … '{"tool":"sub_links","map":true,"offset":0}'    → one page of the map (about 8000 characters); scripts/sub_map.sh walks all pages and writes the file
+TOOLS.sub_links = (() => {
+  const probe = async (url) => { try { const r = await withTimeout(fetch(url, { method: 'GET', redirect: 'manual', ...abortAfter(8000) }), 8000); return { reachable: true, http: r.status } } catch (e) { return { reachable: false, error: String((e && e.message) || e).slice(0, 80) } } }
+  const host = (u) => { const m = /^[a-z]+:\/\/([^/:?#]+)/i.exec(String(u ?? '')); return m ? m[1] : '' }
+  async function main(input, ctx) {
+    if (ctx && ctx.initData) throw new EndpointError('forbidden', { code: 'FORBIDDEN' })
+    const domain = String((await kvGet('config:domainhosts')) || '').trim()
+    const panels = await all(sql`SELECT name_panel, type, status, url_panel, subproxy, linksubx FROM marzban_panel`)
+    if (input?.map) {
+      const offset = Math.max(0, Number(input.offset) || 0), maxChars = Math.min(9000, Math.max(1000, Number(input.max_chars) || 8000))
+      const total = Number((await one(sql`SELECT COUNT(*) AS n FROM invoice`)).n)
+      const batch = await all(sql`SELECT id_invoice, username, Service_location FROM invoice ORDER BY id_invoice LIMIT 120 OFFSET ${offset}`)
+      const linksByPanel = {}, errors = []
+      for (const name of [...new Set(batch.map((r) => r.Service_location))]) { const r = await panelSubLinks(name); linksByPanel[name] = r.links; if (r.error) errors.push(`${name}: ${r.error}`) }
+      const out = [], miss = []
+      let used = 0, taken = 0
+      for (const r of batch) {
+        const b = buildSubMapLines([r], linksByPanel)
+        const line = b.lines[0]
+        if (line !== undefined && used + line.length + 1 > maxChars) break
+        taken++; if (line === undefined) miss.push(1); else { out.push(line); used += line.length + 1 }
+      }
+      const next = offset + taken
+      return { offset, next: next < total ? next : null, total, count: out.length, missing: miss.length, errors, text: out.join('\n') }
+    }
+    const out = { bot_domain: domain || 'NOT SET (config:domainhosts)' }
+    if (domain) out.bot_domain_answers = await probe(`https://${domain}/`)
+    const inv = await one(sql`SELECT COUNT(*) AS n, SUM(CASE WHEN Status IN ('active','sendedwarn','send_on_hold','end_of_time','end_of_volume') THEN 1 ELSE 0 END) AS live FROM invoice`)
+    out.invoices = { total: Number(inv.n), live: Number(inv.live) }
+    out.panels = []
+    for (const p of panels) {
+      const proxied = (p.subproxy || 'onsubproxy') !== 'offsubproxy'
+      const subHost = host(p.linksubx) || host(p.url_panel)
+      out.panels.push({ name: p.name_panel, type: p.type, status: p.status, panel_host: host(p.url_panel), panel_answers: await probe(String(p.url_panel).replace(/\/+$/, '') + '/'), customers_get_links_on: proxied ? `the BOT domain (${domain || '?'}/sub/<order>)` : `the panel's own domain (${subHost})`, subproxy: p.subproxy || 'onsubproxy (default)', sub_host: subHost, sub_host_answers: subHost && subHost !== host(p.url_panel) ? await probe('https://' + subHost + '/') : 'same as the panel' })
+    }
+    const verdict = []
+    const proxiedPanels = out.panels.filter((p) => /BOT domain/.test(p.customers_get_links_on))
+    if (domain && out.bot_domain_answers && !out.bot_domain_answers.reachable && proxiedPanels.length) verdict.push(`the bot domain ${domain} does NOT answer from the cloud, and ${proxiedPanels.length} panel(s) still give customers links on it: those imports and refreshes fail`)
+    if (domain && out.bot_domain_answers && out.bot_domain_answers.reachable && out.bot_domain_answers.http >= 500) verdict.push(`the bot domain answers with HTTP ${out.bot_domain_answers.http}`)
+    for (const p of out.panels) if (p.panel_answers && !p.panel_answers.reachable) verdict.push(`panel «${p.name}» does not answer: ${p.panel_answers.error}`)
+    if (!proxiedPanels.length && out.panels.length) verdict.push('new links come straight from the panel (native). Old links that customers already hold may still point to the bot domain: check that domain.')
+    out.verdict = verdict.length ? verdict : ['nothing obviously wrong from here']
+    out.fix = 'old links on a dead domain: point that domain at the PasarGuard server and serve a redirect map (pasarguard/README.md §3); build the map with scripts/sub_map.sh'
     return out
   }
   return main

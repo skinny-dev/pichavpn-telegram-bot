@@ -396,6 +396,39 @@ export async function panelGet(panelName, path) {
   return d === null ? { error: `HTTP ${r.status ?? '?'}: not JSON` } : d
 }
 
+
+// ---------- old subscription links (https://<bot domain>/sub/<order>): username → the panel's own link, and the map «order → link» that a redirect server needs
+let SUB_CACHE = {} // panel name → { at, links } (an isolate may live for a while: a map built in many calls fetches the users once per 5 minutes)
+/** username → the panel's own subscription link, for every user of a Marzban-family panel (paged, 500 at a time). Read-only. */
+export async function panelSubLinks(panelName) {
+  const hit = SUB_CACHE[panelName]
+  if (hit && Date.now() - hit.at < 300000) return { links: hit.links }
+  const panel = await panelByName(panelName)
+  if (!panel) return { error: 'panel not found', links: {} }
+  const links = {}
+  for (let offset = 0; offset < 200000; offset += 500) {
+    const r = await authed(panel, 'GET', `/api/users?offset=${offset}&limit=500`)
+    if (!r || r.error) return { error: String((r && r.error) || 'request failed'), links }
+    const d = parse(r.body)
+    const users = d && Array.isArray(d.users) ? d.users : []
+    for (const u of users) if (u.username && u.subscription_url) links[String(u.username)] = nativeSubUrl(panel, absoluteSubUrl(u.subscription_url, panel.url_panel))
+    if (users.length < 500) break
+  }
+  SUB_CACHE[panelName] = { at: Date.now(), links }
+  return { links }
+}
+/** «<order> <link>» lines for Apache's RewriteMap (invoices = rows of invoice, linksByPanel = { panel name: { username: link } }); orders without a live service on a panel are counted as missing */
+export function buildSubMapLines(invoices, linksByPanel) {
+  const lines = []
+  let missing = 0
+  for (const r of invoices) {
+    const url = linksByPanel[r.Service_location]?.[r.username]
+    if (url && /^[A-Za-z0-9_-]+$/.test(String(r.id_invoice)) && !/\s/.test(url)) lines.push(`${r.id_invoice} ${url}`)
+    else missing++
+  }
+  return { lines, missing }
+}
+
 export async function getUsers(panelName, status, limit = 200) {
   const panel = await panelByName(panelName)
   if (!panel) return { users: [] }
