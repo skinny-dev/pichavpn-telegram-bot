@@ -429,6 +429,20 @@ export function buildSubMapLines(invoices, linksByPanel) {
   return { lines, missing }
 }
 
+/** the SHAPE of the link a panel gives its users (scheme, host, port, path; the token is hidden): one request, read-only */
+export async function panelSubShape(panelName) {
+  const panel = await panelByName(panelName)
+  if (!panel) return { error: 'panel not found' }
+  const r = await authed(panel, 'GET', '/api/users?limit=1')
+  if (!r || r.error) return { error: String((r && r.error) || 'request failed') }
+  const d = parse(r.body), u = d && Array.isArray(d.users) ? d.users[0] : null
+  if (!u || !u.subscription_url) return { error: 'the panel has no user with a subscription link to look at' }
+  const url = nativeSubUrl(panel, absoluteSubUrl(u.subscription_url, panel.url_panel))
+  const m = /^([a-z]+):\/\/([^/:?#]+)(?::(\d+))?(\/[^?#]*)?/i.exec(url)
+  if (!m) return { error: 'unreadable link' }
+  return { scheme: m[1], host: m[2], port: m[3] ? Number(m[3]) : (m[1].toLowerCase() === 'https' ? 443 : 80), shape: `${m[1]}://${m[2]}${m[3] ? ':' + m[3] : ''}${String(m[4] ?? '').replace(/\/sub\/.*/, '/sub/')}<token>` }
+}
+
 export async function getUsers(panelName, status, limit = 200) {
   const panel = await panelByName(panelName)
   if (!panel) return { users: [] }

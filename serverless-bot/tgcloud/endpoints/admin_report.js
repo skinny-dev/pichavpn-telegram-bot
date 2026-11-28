@@ -4,7 +4,7 @@
 import { EndpointError, fetch } from 'sdk'
 import { systemContext } from '../lib/bot.js' // first: bot.js and the routes import each other and only load in this order
 import { broadcastTick } from '../lib/broadcast.js'
-import { dataUser, panelGet, panelSubLinks, buildSubMapLines, subLink, nativeSubUrl } from '../lib/panel.js'
+import { dataUser, panelGet, panelSubLinks, panelSubShape, buildSubMapLines } from '../lib/panel.js'
 import { all, kvGet, kvSet, one, run, sql } from '../lib/db.js'
 import { productName, hasNameTokens } from '../lib/php.js'
 import { healthGet } from '../lib/gatehealth.js'
@@ -846,7 +846,9 @@ TOOLS.sub_links = (() => {
       const subHost = host(p.linksubx) || host(p.url_panel)
       out.panels.push({ name: p.name_panel, type: p.type, status: p.status, panel_host: host(p.url_panel), panel_answers: await probe(String(p.url_panel).replace(/\/+$/, '') + '/'), customers_get_links_on: proxied ? `the BOT domain (${domain || '?'}/sub/<order>)` : `the panel's own domain (${subHost})`, subproxy: p.subproxy || 'onsubproxy (default)', sub_host: subHost, sub_host_answers: subHost && subHost !== host(p.url_panel) ? await probe('https://' + subHost + '/') : 'same as the panel' })
     }
+    for (const p of out.panels) if (p.status === 'active') { p.link_shape = await panelSubShape(p.name) } // what a customer's link really looks like (token hidden)
     const verdict = []
+    for (const p of out.panels) if (p.link_shape && p.link_shape.port && ![80, 443].includes(p.link_shape.port)) verdict.push(`customers' links of «${p.name}» use the NON-STANDARD port ${p.link_shape.port} (${p.link_shape.shape}): many networks and some apps block or throttle it, and the cloud cannot test it — check the certificate on that port and consider serving the subscription on 443 behind a reverse proxy`)
     const proxiedPanels = out.panels.filter((p) => /BOT domain/.test(p.customers_get_links_on))
     if (domain && out.bot_domain_answers && !out.bot_domain_answers.reachable && proxiedPanels.length) verdict.push(`the bot domain ${domain} does NOT answer from the cloud, and ${proxiedPanels.length} panel(s) still give customers links on it: those imports and refreshes fail`)
     if (domain && out.bot_domain_answers && out.bot_domain_answers.reachable && out.bot_domain_answers.http >= 500) verdict.push(`the bot domain answers with HTTP ${out.bot_domain_answers.http}`)
