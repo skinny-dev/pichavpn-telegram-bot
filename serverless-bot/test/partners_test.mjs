@@ -9,6 +9,8 @@ await seed(process.argv[2])
 const P = await import('../tgcloud/lib/partners.js')
 const ep = (await import('../tgcloud/endpoints/panel.js')).default
 const T = Math.floor(Date.now() / 1000), DAY = 86400
+// the two-month rule counts CALENDAR months (Tehran): near the end of a month «+2 days» would cross into the next one, so that section runs from a date early in a month
+const Tm = (() => { const dom = new Date((T + 12600) * 1000).getUTCDate(); return dom >= 27 ? T + (35 - dom) * DAY : T })()
 const tehran = (t) => new Date((t + 12600) * 1000).toISOString().slice(0, 19).replace('T', ' ').replace(/-/g, '/')
 const kvSet = (k, v) => db.run(sql`INSERT OR REPLACE INTO kv (key, value, updated_at) VALUES (${k}, ${v}, 0)`)
 // the decided defaults (1405/09): 10 / 12 / 15 / 18 / 20, and 20% is the ceiling
@@ -60,19 +62,19 @@ check('a second run changes nothing more', (await P.partnersRun({})).changes.len
 // 6) the two-month rule
 await mk('9103', { pct: 25 }); await inv('9103', 120) // earns bronze (15) but holds gold (25)
 calls.length = 0
-const m1 = await P.partnersRun({ at: T })
+const m1 = await P.partnersRun({ at: Tm })
 check('month 1 below: a warning, the price stays', (await pctOf('9103')) === 25 && m1.changes.some((c) => c.id === '9103' && c.action === 'warn'))
 check('the warning is a message with the way to keep the tier', calls.some(([m, p]) => /sendmessage/i.test(m) && String(p.chat_id) === '9103' && /درود/.test(String(p.text))))
-const again = await P.partnersRun({ at: T + 2 * DAY })
+const again = await P.partnersRun({ at: Tm + 2 * DAY })
 check('the same month does not count twice', (await pctOf('9103')) === 25 && JSON.parse((await db.get(sql`SELECT value FROM kv WHERE key = 'partner:below'`)).value)['9103'] === 1, JSON.stringify(again.changes))
-await inv('9103', 120, { at: T + 33 * DAY - 3 * DAY })
-const m2 = await P.partnersRun({ at: T + 33 * DAY })
+await inv('9103', 120, { at: Tm + 33 * DAY - 3 * DAY })
+const m2 = await P.partnersRun({ at: Tm + 33 * DAY })
 check('month 2 below: the price comes down one step to the earned tier', (await pctOf('9103')) === 15 && m2.changes.some((c) => c.id === '9103' && c.action === 'down'), `${await pctOf('9103')} ${JSON.stringify(m2.changes)}`)
 // recovery resets the counter
 await mk('9104', { pct: 20 }); await inv('9104', 120)
-await P.partnersRun({ at: T + 70 * DAY }) // below once
-await inv('9104', 600, { at: T + 98 * DAY })
-await P.partnersRun({ at: T + 100 * DAY })
+await P.partnersRun({ at: Tm + 70 * DAY }) // below once
+await inv('9104', 600, { at: Tm + 98 * DAY })
+await P.partnersRun({ at: Tm + 100 * DAY })
 check('back above the threshold: the counter resets and the price stays', (await pctOf('9104')) === 20 && !JSON.parse((await db.get(sql`SELECT value FROM kv WHERE key = 'partner:below'`)).value)['9104'])
 
 // 7) manual price + lock + the other protections
