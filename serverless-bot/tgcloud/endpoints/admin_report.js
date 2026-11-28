@@ -819,11 +819,11 @@ TOOLS.sub_links = (() => {
       const total = Number((await one(sql`SELECT COUNT(*) AS n FROM invoice`)).n)
       const batch = await all(sql`SELECT id_invoice, username, Service_location FROM invoice ORDER BY id_invoice LIMIT 120 OFFSET ${offset}`)
       const linksByPanel = {}, errors = []
-      const skipped = []
+      const skipped = [], panelInfo = {}
       for (const name of [...new Set(batch.map((r) => r.Service_location))]) {
         const st = panels.find((x) => x.name_panel === name)?.status
         if (st !== 'active') { linksByPanel[name] = {}; skipped.push(`${name} (${st ?? 'unknown panel'})`); continue } // a disabled or deleted panel: its orders count as «missing», the map is built from the panels that work
-        const r = await panelSubLinks(name); linksByPanel[name] = r.links; if (r.error) errors.push(`${name}: ${r.error}`)
+        const r = await panelSubLinks(name); linksByPanel[name] = r.links; panelInfo[name] = { users_on_panel: r.users ?? 0, with_a_subscription_link: r.withLink ?? 0 }; if (r.error) errors.push(`${name}: ${r.error}`)
       }
       const out = [], miss = []
       let used = 0, taken = 0
@@ -834,7 +834,7 @@ TOOLS.sub_links = (() => {
         taken++; if (line === undefined) miss.push(1); else { out.push(line); used += line.length + 1 }
       }
       const next = offset + taken
-      return { offset, next: next < total ? next : null, total, count: out.length, missing: miss.length, errors, skipped, text: out.join('\n') }
+      return { offset, next: next < total ? next : null, total, count: out.length, missing: miss.length, errors, skipped, panels: panelInfo, sample_order_ids: batch.slice(0, 2).map((r) => ({ order: r.id_invoice, username: r.username, panel: r.Service_location })), text: out.join('\n') }
     }
     const out = { bot_domain: domain || 'NOT SET (config:domainhosts)' }
     if (domain) out.bot_domain_answers = await probe(`https://${domain}/`)

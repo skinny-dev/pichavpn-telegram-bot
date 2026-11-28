@@ -17,7 +17,7 @@ for i in $(seq 1 600); do
     const o = Function("\"use strict\"; return (" + line.slice(2).replace(/\s+\d+ms\s*$/, "") + ")")()
     if (/\.\.\. \d+ more/.test(String(o.text))) { console.error("a page was cut by the CLI; lower max_chars"); process.exit(3) }
     if (o.text) fs.appendFileSync(out, o.text + "\n")
-    console.log(JSON.stringify({ next: o.next, count: o.count, missing: o.missing, errors: o.errors, total: o.total, skipped: o.skipped || [] }))
+    console.log(JSON.stringify({ next: o.next, count: o.count, missing: o.missing, errors: o.errors, total: o.total, skipped: o.skipped || [], panels: o.panels || {} }))
   ' "$OUT") || exit 1
   next=$(printf '%s' "$res" | node -e 'const o=JSON.parse(require("fs").readFileSync(0,"utf8")); console.log(o.next===null?"":o.next)')
   c=$(printf '%s' "$res" | node -e 'const o=JSON.parse(require("fs").readFileSync(0,"utf8")); console.log(o.count)')
@@ -26,6 +26,7 @@ for i in $(seq 1 600); do
   [ -z "$err" ] || { echo "an ACTIVE panel did not answer: $err"; exit 1; }
   sk=$(printf '%s' "$res" | node -e 'const o=JSON.parse(require("fs").readFileSync(0,"utf8")); console.log((o.skipped||[]).join("; "))')
   [ -z "$sk" ] || [ -n "${SHOWN_SKIP:-}" ] || { echo "skipped (not active): $sk"; SHOWN_SKIP=1; }
+  if [ "$off" = 0 ]; then echo "panels (users on the panel / with a link): $(printf '%s' "$res" | node -e 'const o=JSON.parse(require("fs").readFileSync(0,"utf8")); console.log(JSON.stringify(o.panels))')"; fi
   lines=$((lines + c)); missing=$((missing + m))
   echo "offset $off: +$c lines (total $lines, without a live service: $missing)"
   [ -n "$next" ] || break

@@ -402,20 +402,22 @@ let SUB_CACHE = {} // panel name → { at, links } (an isolate may live for a wh
 /** username → the panel's own subscription link, for every user of a Marzban-family panel (paged, 500 at a time). Read-only. */
 export async function panelSubLinks(panelName) {
   const hit = SUB_CACHE[panelName]
-  if (hit && Date.now() - hit.at < 300000) return { links: hit.links }
+  if (hit && Date.now() - hit.at < 300000) return { links: hit.links, users: hit.users, withLink: Object.keys(hit.links).length }
   const panel = await panelByName(panelName)
   if (!panel) return { error: 'panel not found', links: {} }
   const links = {}
+  let seen = 0
   for (let offset = 0; offset < 200000; offset += 500) {
     const r = await authed(panel, 'GET', `/api/users?offset=${offset}&limit=500`)
     if (!r || r.error) return { error: String((r && r.error) || 'request failed'), links }
     const d = parse(r.body)
     const users = d && Array.isArray(d.users) ? d.users : []
+    seen += users.length
     for (const u of users) if (u.username && u.subscription_url) links[String(u.username)] = nativeSubUrl(panel, absoluteSubUrl(u.subscription_url, panel.url_panel))
     if (users.length < 500) break
   }
-  SUB_CACHE[panelName] = { at: Date.now(), links }
-  return { links }
+  SUB_CACHE[panelName] = { at: Date.now(), links, users: seen }
+  return { links, users: seen, withLink: Object.keys(links).length }
 }
 /** «<order> <link>» lines for Apache's RewriteMap (invoices = rows of invoice, linksByPanel = { panel name: { username: link } }); orders without a live service on a panel are counted as missing */
 export function buildSubMapLines(invoices, linksByPanel) {
