@@ -402,10 +402,10 @@ let SUB_CACHE = {} // panel name → { at, links } (an isolate may live for a wh
 /** username → the panel's own subscription link, for every user of a Marzban-family panel (paged, 500 at a time). Read-only. */
 export async function panelSubLinks(panelName) {
   const hit = SUB_CACHE[panelName]
-  if (hit && Date.now() - hit.at < 300000) return { links: hit.links, users: hit.users, withLink: Object.keys(hit.links).length }
+  if (hit && Date.now() - hit.at < 300000) return { links: hit.links, names: hit.names, users: hit.users, withLink: Object.keys(hit.links).length }
   const panel = await panelByName(panelName)
   if (!panel) return { error: 'panel not found', links: {} }
-  const links = {}
+  const links = {}, names = new Set()
   let seen = 0
   for (let offset = 0; offset < 200000; offset += 500) {
     const r = await authed(panel, 'GET', `/api/users?offset=${offset}&limit=500`)
@@ -413,11 +413,36 @@ export async function panelSubLinks(panelName) {
     const d = parse(r.body)
     const users = d && Array.isArray(d.users) ? d.users : []
     seen += users.length
+    for (const u of users) if (u.username) names.add(String(u.username))
     for (const u of users) if (u.username && u.subscription_url) links[String(u.username)] = nativeSubUrl(panel, absoluteSubUrl(u.subscription_url, panel.url_panel))
     if (users.length < 500) break
   }
-  SUB_CACHE[panelName] = { at: Date.now(), links, users: seen }
-  return { links, users: seen, withLink: Object.keys(links).length }
+  SUB_CACHE[panelName] = { at: Date.now(), links, names, users: seen }
+  return { links, names, users: seen, withLink: Object.keys(links).length }
+}
+/** one user's own link (PasarGuard's list endpoint has no subscription_url: the single-user endpoint does) */
+async function oneUserLink(panel, username) {
+  const r = await authed(panel, 'GET', `/api/user/${encodeURIComponent(username)}`)
+  if (!r || r.error) return null
+  const d = parse(r.body)
+  if (!d || !d.subscription_url) return null
+  return nativeSubUrl(panel, absoluteSubUrl(d.subscription_url, panel.url_panel))
+}
+/** username → link for the given usernames that exist on the panel (the list says who exists; links come from the list when it has them, else one request each, 8 at a time) */
+export async function panelSubLinksFor(panelName, usernames) {
+  const panel = await panelByName(panelName)
+  if (!panel) return { error: 'panel not found', links: {}, users: 0, withLink: 0, lookedUp: 0 }
+  const base = await panelSubLinks(panelName)
+  const links = {}, todo = []
+  for (const u of new Set(usernames.map(String))) {
+    if (base.links[u]) links[u] = base.links[u]
+    else if (base.names && base.names.has(u)) todo.push(u)
+  }
+  let i = 0
+  await Promise.all(Array.from({ length: Math.min(8, todo.length) }, async () => {
+    while (i < todo.length) { const u = todo[i++]; const l = await oneUserLink(panel, u); if (l) links[u] = l }
+  }))
+  return { links, users: base.users, withLink: Object.keys(links).length, lookedUp: todo.length, error: base.error }
 }
 /** «<order> <link>» lines for Apache's RewriteMap (invoices = rows of invoice, linksByPanel = { panel name: { username: link } }); orders without a live service on a panel are counted as missing */
 export function buildSubMapLines(invoices, linksByPanel) {
@@ -438,8 +463,9 @@ export async function panelSubShape(panelName) {
   const r = await authed(panel, 'GET', '/api/users?limit=1')
   if (!r || r.error) return { error: String((r && r.error) || 'request failed') }
   const d = parse(r.body), u = d && Array.isArray(d.users) ? d.users[0] : null
-  if (!u || !u.subscription_url) return { error: 'the panel has no user with a subscription link to look at' }
-  const url = nativeSubUrl(panel, absoluteSubUrl(u.subscription_url, panel.url_panel))
+  if (!u) return { error: 'the panel has no users to look at' }
+  const url = u.subscription_url ? nativeSubUrl(panel, absoluteSubUrl(u.subscription_url, panel.url_panel)) : await oneUserLink(panel, String(u.username))
+  if (!url) return { error: 'the panel gives no subscription link for its first user' }
   const m = /^([a-z]+):\/\/([^/:?#]+)(?::(\d+))?(\/[^?#]*)?/i.exec(url)
   if (!m) return { error: 'unreadable link' }
   return { scheme: m[1], host: m[2], port: m[3] ? Number(m[3]) : (m[1].toLowerCase() === 'https' ? 443 : 80), shape: `${m[1]}://${m[2]}${m[3] ? ':' + m[3] : ''}${String(m[4] ?? '').replace(/\/sub\/.*/, '/sub/')}<token>` }

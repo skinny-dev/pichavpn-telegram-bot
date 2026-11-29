@@ -26,7 +26,7 @@ for i in $(seq 1 600); do
   [ -z "$err" ] || { echo "an ACTIVE panel did not answer: $err"; exit 1; }
   sk=$(printf '%s' "$res" | node -e 'const o=JSON.parse(require("fs").readFileSync(0,"utf8")); console.log((o.skipped||[]).join("; "))')
   [ -z "$sk" ] || [ -n "${SHOWN_SKIP:-}" ] || { echo "skipped (not active): $sk"; SHOWN_SKIP=1; }
-  if [ "$off" = 0 ]; then echo "panels (users on the panel / with a link): $(printf '%s' "$res" | node -e 'const o=JSON.parse(require("fs").readFileSync(0,"utf8")); console.log(JSON.stringify(o.panels))')"; fi
+  if [ "$off" = 0 ]; then echo "panels (users on the panel / links found on this page): $(printf '%s' "$res" | node -e 'const o=JSON.parse(require("fs").readFileSync(0,"utf8")); console.log(JSON.stringify(o.panels))')"; fi
   lines=$((lines + c)); missing=$((missing + m))
   echo "offset $off: +$c lines (total $lines, without a live service: $missing)"
   [ -n "$next" ] || break

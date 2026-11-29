@@ -4,7 +4,7 @@
 import { EndpointError, fetch } from 'sdk'
 import { systemContext } from '../lib/bot.js' // first: bot.js and the routes import each other and only load in this order
 import { broadcastTick } from '../lib/broadcast.js'
-import { dataUser, panelGet, panelSubLinks, panelSubShape, buildSubMapLines } from '../lib/panel.js'
+import { dataUser, panelGet, panelSubLinksFor, panelSubShape, buildSubMapLines } from '../lib/panel.js'
 import { all, kvGet, kvSet, one, run, sql } from '../lib/db.js'
 import { productName, hasNameTokens } from '../lib/php.js'
 import { healthGet } from '../lib/gatehealth.js'
@@ -817,13 +817,13 @@ TOOLS.sub_links = (() => {
     if (input?.map) {
       const offset = Math.max(0, Number(input.offset) || 0), maxChars = Math.min(9000, Math.max(1000, Number(input.max_chars) || 8000))
       const total = Number((await one(sql`SELECT COUNT(*) AS n FROM invoice`)).n)
-      const batch = await all(sql`SELECT id_invoice, username, Service_location FROM invoice ORDER BY id_invoice LIMIT 120 OFFSET ${offset}`)
+      const batch = await all(sql`SELECT id_invoice, username, Service_location FROM invoice ORDER BY id_invoice LIMIT 60 OFFSET ${offset}`)
       const linksByPanel = {}, errors = []
       const skipped = [], panelInfo = {}
       for (const name of [...new Set(batch.map((r) => r.Service_location))]) {
         const st = panels.find((x) => x.name_panel === name)?.status
         if (st !== 'active') { linksByPanel[name] = {}; skipped.push(`${name} (${st ?? 'unknown panel'})`); continue } // a disabled or deleted panel: its orders count as «missing», the map is built from the panels that work
-        const r = await panelSubLinks(name); linksByPanel[name] = r.links; panelInfo[name] = { users_on_panel: r.users ?? 0, with_a_subscription_link: r.withLink ?? 0 }; if (r.error) errors.push(`${name}: ${r.error}`)
+        const r = await panelSubLinksFor(name, batch.filter((x) => x.Service_location === name).map((x) => x.username)); linksByPanel[name] = r.links; panelInfo[name] = { users_on_panel: r.users ?? 0, links_found_for_this_page: r.withLink ?? 0, looked_up_one_by_one: r.lookedUp ?? 0 }; if (r.error) errors.push(`${name}: ${r.error}`)
       }
       const out = [], miss = []
       let used = 0, taken = 0
