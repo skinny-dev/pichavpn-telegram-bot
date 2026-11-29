@@ -21,12 +21,15 @@ On the bot server: `php scripts/sub_mode.php native`
 2. PasarGuard server: certificate for fa-bot.theownlypwcha.top, then `cp apache-sub-redirect.conf /etc/apache2/sites-available/picha-sub.conf && a2enmod rewrite ssl && a2ensite picha-sub && apache2ctl configtest && systemctl reload apache2`
 3. point fa-bot.theownlypwcha.top to the PasarGuard server's IP.
 
-## 4) Subscription links on the standard port (443)
-Customers' links look like `https://dmc.theownlypwcha.top:8000/sub/<token>`; port 8000 is blocked or throttled on some networks, so an app imports an EMPTY subscription («Sub (0)»). Serve `/sub/` on 443:
-1. DNS: `dmc.theownlypwcha.top` already points to this server.
-2. `a2enmod ssl proxy proxy_http headers rewrite`
-3. `curl -fsSL -o /etc/apache2/sites-available/picha-dmc.conf https://raw.githubusercontent.com/skinny-dev/pichavpn-telegram-bot/claude/picha-bot-farsi-restore-uwlwar/pasarguard/apache-dmc-sub.conf` (the certificate paths in it are the panel's own: check with `ls /var/lib/pasarguard/certs/dmc.theownlypwcha.top/`)
-4. `a2ensite picha-dmc && apache2ctl configtest && systemctl reload apache2`
-5. test: `curl -sI https://dmc.theownlypwcha.top/sub/<a real token>` → `200`; also from an Iranian vantage point (check-host.net, TCP 443)
-6. only then switch the bot: `npx tgcloud run endpoints/admin_panel_url '{"name":"<panel name>","sub_url":"https://dmc.theownlypwcha.top"}'` — «سرویس‌های من» then shows 443 links. Old :8000 links keep working.
-7. the panel certificate expires on its own schedule (Let's Encrypt, 90 days): make sure its renewal works, Apache reads the same files.
+## 4) Subscription links on the standard port (443) + a certificate that renews
+Customers' links look like `https://dmc.theownlypwcha.top:8000/sub/<token>`; port 8000 is blocked or throttled on some networks, so an app imports an EMPTY subscription («Sub (0)»). The certificate behind it (`/var/lib/pasarguard/certs/dmc…`, issued once by hand) is NOT managed by certbot, so it simply expires. Fix both, adding things only (nothing existing changes):
+1. certbot certificate for the sub host (renews by itself with certbot.timer): `certbot certonly --webroot -w /var/www/html -d dmc.theownlypwcha.top`
+2. the hook that hands every renewal to the panel (port 8000) and reloads Apache:
+   `curl -fsSL -o /etc/letsencrypt/renewal-hooks/deploy/pasarguard-dmc.sh https://raw.githubusercontent.com/skinny-dev/pichavpn-telegram-bot/claude/picha-bot-farsi-restore-uwlwar/pasarguard/certbot-deploy-hook.sh && chmod +x /etc/letsencrypt/renewal-hooks/deploy/pasarguard-dmc.sh`
+   run it once now (fresh certificate for 8000 too; the panel restarts for a few seconds): `RENEWED_LINEAGE=/etc/letsencrypt/live/dmc.theownlypwcha.top RENEWED_DOMAINS=dmc.theownlypwcha.top /etc/letsencrypt/renewal-hooks/deploy/pasarguard-dmc.sh`
+3. `a2enmod ssl proxy proxy_http headers rewrite`
+4. `curl -fsSL -o /etc/apache2/sites-available/picha-dmc.conf https://raw.githubusercontent.com/skinny-dev/pichavpn-telegram-bot/claude/picha-bot-farsi-restore-uwlwar/pasarguard/apache-dmc-sub.conf`
+5. `a2ensite picha-dmc && apache2ctl configtest && systemctl reload apache2` (reload only after «Syntax OK»; undo: `a2dissite picha-dmc && systemctl reload apache2`)
+6. test: `curl -sI https://dmc.theownlypwcha.top/sub/<a real token>` → `200`; also from an Iranian vantage point (check-host.net, TCP 443)
+7. only then switch the bot: `npx tgcloud run endpoints/admin_panel_url '{"name":"<panel name>","sub_url":"https://dmc.theownlypwcha.top"}'` — «سرویس‌های من» then shows 443 links. Old :8000 links keep working.
+8. `certbot renew --dry-run` should pass for dmc; the old expired `bot.theownlypwcha.top` certificate is unused (Apache's default vhost uses it): `certbot delete --cert-name bot.theownlypwcha.top` once nothing needs it.
