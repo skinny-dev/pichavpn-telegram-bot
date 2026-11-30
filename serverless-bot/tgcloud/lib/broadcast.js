@@ -52,7 +52,7 @@ export async function broadcastTick(c, force = false, budgetMs = 8000) {
     if (raw) {
       const job = JSON.parse(raw)
       const left = Math.max(0, job.total - job.sent - job.failed)
-      await Editmessagetext(job.admin, job.message_id, c.T.Admin.messageBulk.progress.replace('%s', String(left)), J({ inline_keyboard: [[{ text: c.T.keyboard.cancelOperation, callback_data: 'cancel_sendmessage' }, { text: '▶️ ادامه ارسال', callback_data: 'continue_sendmessage' }]] }))
+      if (job.message_id) await Editmessagetext(job.admin, job.message_id, c.T.Admin.messageBulk.progress.replace('%s', String(left)), J({ inline_keyboard: [[{ text: c.T.keyboard.cancelOperation, callback_data: 'cancel_sendmessage' }, { text: '▶️ ادامه ارسال', callback_data: 'continue_sendmessage' }]] }))
     }
   }
   return more

@@ -203,6 +203,8 @@ async function publishOne(list, due) {
   const s = await settingsGet(), lib = await libGet()
   if (lint(due).errors.length) { due.status = 'draft'; due.note = 'بازگشت به پیش‌نویس: ' + lint(due).errors[0]; await postsSet(list); return { sent: 0, error: due.note } }
   const wc = wantsChannel(due), wb = wantsBot(due)
+  // a broadcast to the bot's users is still running: do NOT send anything now (the channel part would go out twice on the retry); a scheduled post stays scheduled and goes out on a later run
+  if (wb && s.mode === 'live' && (await kvGet('broadcast:job'))) return { sent: 0, deferred: true, error: 'یک ارسال همگانی هنوز در حال انجام است؛ این پست در اجرای بعدی ارسال می‌شود' }
   let result = [], target = '', bot = null, previewed = false, failure = ''
   const preview = async () => { if (!previewed) { await deliver(due, await adminIds(), { preview: true }); previewed = true } }
   if (!wc && !wb) await preview()

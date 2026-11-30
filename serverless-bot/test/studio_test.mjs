@@ -241,7 +241,7 @@ await mkPost('b4', { toChannel: true, toBot: true })
 calls.length = 0
 const busy = (await call('studio_send_now', { id: 'b4', confirm: true })).body
 const p4 = (await S.postsGet()).find((p) => p.id === 'b4')
-check('live, both, while a broadcast is still running: the channel part goes, the post stays a draft with a plain note (send again later)', JSON.stringify(calls).includes('@pichanet_chan') && p4.status === 'draft' && /ارسال همگانی/.test(p4.note), JSON.stringify(p4))
+check('live, both, while a broadcast is still running: NOTHING goes out (the channel part would double on the retry) and the post stays scheduled for a later run', !JSON.stringify(calls).includes('@pichanet_chan') && p4.status === 'scheduled' && /ارسال همگانی/.test(String(busy.error ?? '')), JSON.stringify(busy))
 await db.run(sql`DELETE FROM kv WHERE key = 'broadcast:job'`)
 await mkPost('b5', { toChannel: true, toBot: true })
 calls.length = 0
