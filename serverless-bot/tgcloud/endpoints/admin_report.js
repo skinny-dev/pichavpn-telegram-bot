@@ -498,7 +498,7 @@ TOOLS.blackfriday = async (input, ctx) => {
   const category = String(input?.category || (await kvGet('bf:cat')) || '🖤 بلک‌فرایدی')
   const endNow = Number((await kvGet('bf:end')) || 0)
   if (input?.end) { const w = await run(sql`UPDATE product SET status_product = 'disable' WHERE category = ${category}`); await kvSet('bf:end', '0'); return { turned_off: Number(w?.rowsAffected ?? 0), category } }
-  if (input?.remove) { const w = await run(sql`DELETE FROM product WHERE category = ${category}`); await kvSet('bf:end', '0'); await kvSet('bf:cat', ''); return { deleted: Number(w?.rowsAffected ?? 0), category } }
+  if (input?.remove) { const w = await run(sql`DELETE FROM product WHERE category = ${category}`); await run(sql`DELETE FROM category WHERE remark = ${category}`); await kvSet('bf:end', '0'); await kvSet('bf:cat', ''); return { deleted: Number(w?.rowsAffected ?? 0), category } }
   const tpl = input?.template_id
     ? await one(sql`SELECT * FROM product WHERE id = ${Number(input.template_id)}`)
     : await one(sql`SELECT * FROM product WHERE agent = 'f' AND category != ${category} AND COALESCE(NULLIF(status_product, ''), 'active') != 'disable' ORDER BY CAST(Volume_constraint AS REAL) DESC, id DESC LIMIT 1`)
@@ -518,6 +518,11 @@ TOOLS.blackfriday = async (input, ctx) => {
       VALUES (${x.code}, ${'🖤 {volume} گیگ، {days} روزه — {price} تومان'}, ${String(x.price)}, ${String(x.gb)}, ${x.loc}, ${String(x.days)}, 'f', ${'بلک‌فرایدی'}, ${tpl.data_limit_reset ?? 'no_reset'}, '0', ${tpl.inbounds ?? null}, ${tpl.proxies ?? null}, ${category}, '{}', 'active', ${x.order})`)
   }
   await run(sql`UPDATE product SET status_product = 'active' WHERE category = ${category}`)
+  // the shop lists only categories that have a row in the category table (the remark = the name): without it the plans exist but no button leads to them
+  if (!(await one(sql`SELECT id FROM category WHERE remark = ${category}`))) {
+    const lo = await one(sql`SELECT MIN(CAST(sort_order AS INTEGER)) AS m FROM category WHERE CAST(sort_order AS INTEGER) > 0`)
+    await run(sql`INSERT INTO category (remark, sort_order, status) VALUES (${category}, ${Number(lo?.m) || 1}, 'active')`)
+  }
   await kvSet('bf:end', String(endAt)); await kvSet('bf:cat', category)
   return { ...out, applied: todo.length, end_epoch: endAt, ends_tehran: new Date(endAt * 1000).toLocaleString('fa-IR-u-ca-persian', { timeZone: 'Asia/Tehran', weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }), note: 'turned off by itself at the deadline (cron bfend); earlier: {"tool":"blackfriday","end":true}' }
 }

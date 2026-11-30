@@ -86,6 +86,7 @@ check('blackfriday: a preview clones nothing and shows 6 plans', bf0.preview_onl
 const bf1 = await run('blackfriday', { apply: true, hours: 72 })
 const bfr = await db.all(sql`SELECT * FROM product WHERE category = '🖤 بلک‌فرایدی' ORDER BY sort_order`)
 check('blackfriday: apply creates 6 plans of agent f on the template panel with its inbounds and a 72-hour deadline', bf1.applied === 6 && bfr.length === 6 && bfr.every((r) => r.agent === 'f' && r.Location === 'Germany' && r.inbounds === '{"vless":[]}' && r.status_product === 'active') && Math.abs(bf1.end_epoch - (Date.now() / 1000 + 72 * 3600)) < 60 && bfr[5].Volume_constraint === '600' && bfr[5].Service_time === '180' && bfr[5].price_product === '1680000')
+check('blackfriday: the category gets its row in the category table (without it the shop shows no button for it)', !!(await db.get(sql`SELECT id FROM category WHERE remark = '🖤 بلک‌فرایدی'`)))
 check('blackfriday: applying again adds nothing', (await run('blackfriday', { apply: true })).applied === 0 && (await db.all(sql`SELECT id FROM product`)).length === 7)
 const cron = await import('../tgcloud/lib/cron.js')
 await cron.bfEnd()
@@ -93,7 +94,7 @@ check('blackfriday: before the deadline the cron leaves the plans on', (await db
 await db.run(sql`UPDATE kv SET value = '1' WHERE key = 'bf:end'`)
 await cron.bfEnd()
 check('blackfriday: after the deadline the cron turns them off, not the retail plan', (await db.all(sql`SELECT id FROM product WHERE status_product = 'disable'`)).length === 6 && (await db.get(sql`SELECT status_product FROM product WHERE code_product = 'r1'`)).status_product === 'active')
-check('blackfriday: remove deletes only the campaign', (await run('blackfriday', { remove: true })).deleted === 6 && (await db.all(sql`SELECT id FROM product`)).length === 1)
+check('blackfriday: remove deletes only the campaign and its category row', (await run('blackfriday', { remove: true })).deleted === 6 && !(await db.get(sql`SELECT id FROM category WHERE remark = '🖤 بلک‌فرایدی'`)) && (await db.all(sql`SELECT id FROM product`)).length === 1)
 await db.run(sql`DELETE FROM kv WHERE key = 'studio:posts'`)
 const sp = { id: 'sx', title: 'x', kind: 'status', text: '<b>درود</b> سلام نیست', cta: [{ key: 'support' }], toChannel: true, toBot: false }
 await run('studio', { import: [sp] })
