@@ -463,16 +463,20 @@ TOOLS.bf_promo = async (input, ctx) => {
   const pct = Math.max(1, Math.min(60, Number(input?.percent) || 30)), minDays = Number(input?.min_days) || 90, minGb = Number(input?.min_gb) || 0, hours = Math.max(1, Math.min(240, Number(input?.hours) || 72))
   const rows = (await all(sql`SELECT id, name_product, price_product, Volume_constraint, Service_time, category, status_product FROM product WHERE agent = 'f' AND category != ${bfCat} AND COALESCE(NULLIF(status_product, ''), 'active') != 'disable'`))
     .filter((r) => parseInt(r.Service_time) >= minDays && parseFloat(r.Volume_constraint) >= minGb)
-  const items = await promoBuild(rows.map((r) => r.id), 'percent', pct)
+  // an UNLIMITED plan (volume 0) has no per-GB cost to check the margin against: left out unless include_unlimited is true
+  const skippedUnlimited = rows.filter((r) => !(parseFloat(r.Volume_constraint) > 0)).map((r) => ({ id: r.id, name: r.name_product, days: parseInt(r.Service_time), price: Number(r.price_product) }))
+  const take = input?.include_unlimited ? rows : rows.filter((r) => parseFloat(r.Volume_constraint) > 0)
+  const items = await promoBuild(take.map((r) => r.id), 'percent', pct)
   const cost = Number(await kvGet('events:cost_gb')) || 1877
   const byId = Object.fromEntries(rows.map((r) => [r.id, r]))
   const plans = items.map((it) => {
     const net = it.new_price * (1 - gatewayFee0), gbc = it.old_gb * cost
+    if (!(it.old_gb > 0)) return { id: it.id, name: it.name, days: parseInt(byId[it.id].Service_time), gb: 'unlimited', old: it.old_price, new: it.new_price, margin_pct: null, note: 'unlimited: the cost depends on use, check by hand' }
     return { id: it.id, name: it.name, days: parseInt(byId[it.id].Service_time), gb: it.old_gb, old: it.old_price, new: it.new_price, per_gb_new: Math.round(it.new_price / it.old_gb), margin_pct: Math.round(((it.new_price - gbc) / it.new_price) * 100), margin_pct_after_12pct_fee: Math.round(((net - gbc) / net) * 100) }
-  }).sort((a, b) => a.days - b.days || a.gb - b.gb)
-  const thin = plans.filter((p) => p.margin_pct_after_12pct_fee < 25).map((p) => `${p.days}d/${p.gb}GB: ${p.margin_pct_after_12pct_fee}%`)
+  }).sort((a, b) => a.days - b.days || (Number(a.gb) || 0) - (Number(b.gb) || 0))
+  const thin = plans.filter((p) => p.margin_pct !== null && p.margin_pct_after_12pct_fee < 25).map((p) => `${p.days}d/${p.gb}GB: ${p.margin_pct_after_12pct_fee}%`)
   const running = await promoState()
-  const out = { percent: pct, min_days: minDays, plans: plans.length, below_25pct_margin_with_fee: thin, a_promotion_is_running: running ? { title: running.title, ends_at: running.ends_at } : undefined, list: plans }
+  const out = { percent: pct, min_days: minDays, plans: plans.length, below_25pct_margin_with_fee: thin, left_out_unlimited: input?.include_unlimited ? undefined : skippedUnlimited, a_promotion_is_running: running ? { title: running.title, ends_at: running.ends_at } : undefined, list: plans }
   if (!input?.apply) return { ...out, preview_only: true, note: 'apply:true starts it (the old prices come back by themselves at the deadline)' }
   if (running) return { ...out, error: 'a promotion is already running; end it first ({"tool":"bf_promo","end":true})' }
   if (!plans.length) return { ...out, error: 'no plan matches (check min_days / min_gb)' }
