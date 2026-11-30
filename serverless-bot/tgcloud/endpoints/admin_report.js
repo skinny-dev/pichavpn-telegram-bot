@@ -21,7 +21,7 @@ import { finSetting } from '../lib/panelapi/finance/engine.js'
 import { overview as referralOverview } from '../lib/panelapi/referrals.js'
 import { tiersGet, minChargeGet, minChargeSet, DEFAULT_MIN_CHARGE, brandSettings, rulesGet, rulesSet, tiersSet } from '../lib/partners.js'
 import { route as studioRoute } from '../lib/panelapi/studio.js'
-import { postsGet, settingsGet, wantsChannel, wantsBot } from '../lib/studio.js'
+import { postsGet, postsSet, settingsGet, wantsChannel, wantsBot } from '../lib/studio.js'
 import { abortAfter, withTimeout } from '../lib/timer.js'
 
 const TOOLS = {}
@@ -598,6 +598,20 @@ TOOLS.studio = (() => {
       if (input.approve && r.imported) out.approved = await studioRoute('studio_approve_all', {}, { ids: r.posts.map((p) => p.id), confirm: true }, admin ?? {})
     }
     if (input?.mode) out.mode_change = await studioRoute('studio_settings', {}, { mode: String(input.mode) }, admin ?? {}).then((r) => r.settings?.mode, (e) => 'refused: ' + String(e?.message ?? e).slice(0, 120))
+    if (Array.isArray(input?.bot_copy) && input.bot_copy.length) { // a post that already went to the channel only: a copy «<id>-bot» for the bot's users (the original is never sent twice)
+      const list = await postsGet()
+      out.bot_copy = []
+      for (const id of input.bot_copy.map(String).slice(0, 5)) {
+        const src = list.find((p) => p.id === id)
+        if (!src) { out.bot_copy.push({ id, error: 'post not found' }); continue }
+        const cid = id.replace(/-bot$/, '') + '-bot', at = list.findIndex((p) => p.id === cid)
+        if (at >= 0 && list[at].status !== 'draft') { out.bot_copy.push({ id: cid, error: 'already ' + list[at].status }); continue }
+        const copy = { ...src, id: cid, title: String(src.title ?? id).slice(0, 80) + ' (ربات)', status: 'draft', toChannel: false, toBot: true, audience: 'bot', when: 0, sentAt: undefined, note: undefined }
+        if (at >= 0) list[at] = copy; else list.push(copy)
+        out.bot_copy.push({ id: cid, ok: true })
+      }
+      await postsSet(list)
+    }
     if (Array.isArray(input?.send_now) && input.send_now.length) { // «send now» for the listed post ids (the Mini App button does the same); honours the mode: sim = a preview to the administrators only
       out.sent_now = []
       for (const id of input.send_now.slice(0, 5)) out.sent_now.push({ id, ...(await studioRoute('studio_send_now', {}, { id, confirm: true }, admin ?? {}).then((r) => ({ ok: true, mode: r.mode ?? r.result ?? undefined, note: r.note }), (e) => ({ ok: false, error: String(e?.message ?? e).slice(0, 160) }))) })
