@@ -21,6 +21,8 @@ import { finSetting } from '../lib/panelapi/finance/engine.js'
 import { overview as referralOverview } from '../lib/panelapi/referrals.js'
 import { tiersGet, minChargeGet, minChargeSet, DEFAULT_MIN_CHARGE, brandSettings, rulesGet, rulesSet, tiersSet } from '../lib/partners.js'
 import { route as studioRoute } from '../lib/panelapi/studio.js'
+import { promoBuild, promoStart, promoEnd } from '../lib/panelapi/promo.js'
+import { promoState } from '../lib/catalog.js'
 import { postsGet, postsSet, settingsGet, wantsChannel, wantsBot } from '../lib/studio.js'
 import { abortAfter, withTimeout } from '../lib/timer.js'
 
@@ -448,6 +450,37 @@ TOOLS.product_names = (() => {
   }
   return main
 })()
+
+// bf_promo: Black Friday on the EXISTING long plans (the shop's own promotion: the old price struck through, the new one next to it, ended by itself at the deadline).
+// Chooses the retail plans (agent f) with a duration of min_days or more (default 90 = 3 months and longer), optionally min_gb; "percent" off (default 30). One promotion runs at a time.
+//   npx tgcloud run endpoints/admin_report '{"tool":"bf_promo"}'                                   → preview: every plan, old → new price, and the margin it leaves
+//   npx tgcloud run endpoints/admin_report '{"tool":"bf_promo","percent":30,"min_days":90,"apply":true,"hours":72}'
+//   npx tgcloud run endpoints/admin_report '{"tool":"bf_promo","end":true}'                        → puts the old prices back at once
+TOOLS.bf_promo = async (input, ctx) => {
+  if (ctx && ctx.initData) throw new EndpointError('forbidden', { code: 'FORBIDDEN' })
+  if (input?.end) { const [restored, skipped] = await promoEnd(); return { restored, left_alone: skipped } }
+  const bfCat = String((await kvGet('bf:cat')) || '🖤 بلک‌فرایدی')
+  const pct = Math.max(1, Math.min(60, Number(input?.percent) || 30)), minDays = Number(input?.min_days) || 90, minGb = Number(input?.min_gb) || 0, hours = Math.max(1, Math.min(240, Number(input?.hours) || 72))
+  const rows = (await all(sql`SELECT id, name_product, price_product, Volume_constraint, Service_time, category, status_product FROM product WHERE agent = 'f' AND category != ${bfCat} AND COALESCE(NULLIF(status_product, ''), 'active') != 'disable'`))
+    .filter((r) => parseInt(r.Service_time) >= minDays && parseFloat(r.Volume_constraint) >= minGb)
+  const items = await promoBuild(rows.map((r) => r.id), 'percent', pct)
+  const cost = Number(await kvGet('events:cost_gb')) || 1877
+  const byId = Object.fromEntries(rows.map((r) => [r.id, r]))
+  const plans = items.map((it) => {
+    const net = it.new_price * (1 - gatewayFee0), gbc = it.old_gb * cost
+    return { id: it.id, name: it.name, days: parseInt(byId[it.id].Service_time), gb: it.old_gb, old: it.old_price, new: it.new_price, per_gb_new: Math.round(it.new_price / it.old_gb), margin_pct: Math.round(((it.new_price - gbc) / it.new_price) * 100), margin_pct_after_12pct_fee: Math.round(((net - gbc) / net) * 100) }
+  }).sort((a, b) => a.days - b.days || a.gb - b.gb)
+  const thin = plans.filter((p) => p.margin_pct_after_12pct_fee < 25).map((p) => `${p.days}d/${p.gb}GB: ${p.margin_pct_after_12pct_fee}%`)
+  const running = await promoState()
+  const out = { percent: pct, min_days: minDays, plans: plans.length, below_25pct_margin_with_fee: thin, a_promotion_is_running: running ? { title: running.title, ends_at: running.ends_at } : undefined, list: plans }
+  if (!input?.apply) return { ...out, preview_only: true, note: 'apply:true starts it (the old prices come back by themselves at the deadline)' }
+  if (running) return { ...out, error: 'a promotion is already running; end it first ({"tool":"bf_promo","end":true})' }
+  if (!plans.length) return { ...out, error: 'no plan matches (check min_days / min_gb)' }
+  const endsAt = Math.floor(Date.now() / 1000) + hours * 3600
+  await promoStart(items, 'percent', pct, endsAt, 'بلک‌فرایدی')
+  return { ...out, applied: items.length, end_epoch: endsAt, ends_tehran: new Date(endsAt * 1000).toLocaleString('fa-IR-u-ca-persian', { timeZone: 'Asia/Tehran', weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) }
+}
+const gatewayFee0 = 0.12
 
 // blackfriday: 6 long, heavy plans (3 and 6 months) for a limited time. They are cloned from an existing retail product (same panel / inbounds / proxies, so a service is created like for any plan)
 // in their own category, for agent «f» only (partners do not see them, and their discount does not apply). A cron job (bfend) turns them off at the deadline.
