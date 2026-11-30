@@ -10,8 +10,14 @@ set -euo pipefail
 FILE="${1:?usage: studio_post.sh <file.json> [--bot] [--send <post-id>] [--live]}"; shift || true
 SEND=""; BOT=""; LIVE=""
 while [ $# -gt 0 ]; do case "$1" in --send) SEND="$2"; shift 2;; --bot) BOT=1; shift;; --live) LIVE=1; shift;; *) echo "unknown option $1"; exit 1;; esac; done
-INPUT=$(node -e '
+# BF_END=<unix time>  (the blackfriday tool prints end_epoch): the placeholder __END__ in a post becomes that deadline in Persian (Tehran time) and offerEnds is set
+INPUT=$(BF_END="${BF_END:-}" node -e '
 const f = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+if (process.env.BF_END) {
+  const t = Number(process.env.BF_END);
+  const when = new Date(t * 1000).toLocaleString("fa-IR-u-ca-persian", { timeZone: "Asia/Tehran", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+  for (const p of f.posts) { p.text = String(p.text).replaceAll("__END__", when); if (p.kind === "offer") p.offerEnds = t; }
+}
 const o = { tool: "studio", import: f.posts };
 if (process.argv[2]) o.toBot = true;
 if (process.argv[3]) o.mode = "live";

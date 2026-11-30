@@ -449,6 +449,41 @@ TOOLS.product_names = (() => {
   return main
 })()
 
+// blackfriday: 6 long, heavy plans (3 and 6 months) for a limited time. They are cloned from an existing retail product (same panel / inbounds / proxies, so a service is created like for any plan)
+// in their own category, for agent «f» only (partners do not see them, and their discount does not apply). A cron job (bfend) turns them off at the deadline.
+//   npx tgcloud run endpoints/admin_report '{"tool":"blackfriday"}'                          → preview only
+//   npx tgcloud run endpoints/admin_report '{"tool":"blackfriday","apply":true,"hours":72}'  → creates them, deadline = now + 72 h (the answer has end_epoch for studio_post.sh)
+//   … '{"tool":"blackfriday","end":true}'      → turns them off now (they show «sold out») · '{"tool":"blackfriday","remove":true}' → deletes them
+//   options: "locations":["panel name",…] (default: the template's panel) · "template_id": a product id to clone · "category": the category name
+const BF_PLANS = [[100, 90, 350000], [200, 90, 660000], [300, 90, 930000], [200, 180, 640000], [400, 180, 1200000], [600, 180, 1680000]]
+TOOLS.blackfriday = async (input, ctx) => {
+  if (ctx && ctx.initData) throw new EndpointError('forbidden', { code: 'FORBIDDEN' })
+  const category = String(input?.category || (await kvGet('bf:cat')) || '🖤 بلک‌فرایدی')
+  const endNow = Number((await kvGet('bf:end')) || 0)
+  if (input?.end) { const w = await run(sql`UPDATE product SET status_product = 'disable' WHERE category = ${category}`); await kvSet('bf:end', '0'); return { turned_off: Number(w?.rowsAffected ?? 0), category } }
+  if (input?.remove) { const w = await run(sql`DELETE FROM product WHERE category = ${category}`); await kvSet('bf:end', '0'); await kvSet('bf:cat', ''); return { deleted: Number(w?.rowsAffected ?? 0), category } }
+  const tpl = input?.template_id
+    ? await one(sql`SELECT * FROM product WHERE id = ${Number(input.template_id)}`)
+    : await one(sql`SELECT * FROM product WHERE agent = 'f' AND category != ${category} AND COALESCE(NULLIF(status_product, ''), 'active') != 'disable' ORDER BY CAST(Volume_constraint AS REAL) DESC, id DESC LIMIT 1`)
+  if (!tpl) return { error: 'no retail product to clone from; pass template_id' }
+  const locations = Array.isArray(input?.locations) && input.locations.length ? input.locations.map(String) : [String(tpl.Location)]
+  const hours = Math.max(1, Math.min(240, Number(input?.hours) || 72))
+  const items = []
+  locations.forEach((loc, li) => BF_PLANS.forEach(([gb, days, price], i) => items.push({ code: `bf${days}_${gb}${locations.length > 1 ? '_' + (li + 1) : ''}`, loc, gb, days, price, order: i + 1 })))
+  const have = new Set((await all(sql`SELECT code_product FROM product WHERE category = ${category}`)).map((r) => String(r.code_product)))
+  const todo = items.filter((x) => !have.has(x.code))
+  const endAt = Math.floor(Date.now() / 1000) + hours * 3600
+  const out = { category, template: { id: tpl.id, name: tpl.name_product, panel: tpl.Location, inbounds: tpl.inbounds ? 'copied' : 'none', proxies: tpl.proxies ? 'copied' : 'none' }, locations, hours, plans: items.map((x) => `${x.days} روز / ${x.gb} گیگ / ${x.price}`), already_there: items.length - todo.length, partners_see_them: 'no (agent f only)', running_until_epoch: endNow || undefined }
+  if (!input?.apply) return { ...out, preview_only: true, note: 'apply:true creates them; the deadline is now + hours' }
+  for (const x of todo) {
+    await run(sql`INSERT INTO product (code_product, name_product, price_product, Volume_constraint, Location, Service_time, agent, note, data_limit_reset, one_buy_status, inbounds, proxies, category, hide_panel, status_product, sort_order)
+      VALUES (${x.code}, ${'🖤 {volume} گیگ، {days} روزه — {price} تومان'}, ${String(x.price)}, ${String(x.gb)}, ${x.loc}, ${String(x.days)}, 'f', ${'بلک‌فرایدی'}, ${tpl.data_limit_reset ?? 'no_reset'}, '0', ${tpl.inbounds ?? null}, ${tpl.proxies ?? null}, ${category}, '{}', 'active', ${x.order})`)
+  }
+  await run(sql`UPDATE product SET status_product = 'active' WHERE category = ${category}`)
+  await kvSet('bf:end', String(endAt)); await kvSet('bf:cat', category)
+  return { ...out, applied: todo.length, end_epoch: endAt, ends_tehran: new Date(endAt * 1000).toLocaleString('fa-IR-u-ca-persian', { timeZone: 'Asia/Tehran', weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }), note: 'turned off by itself at the deadline (cron bfend); earlier: {"tool":"blackfriday","end":true}' }
+}
+
 // help_articles: the bot's «آموزش» (help) articles, rewritten around HAPP / V2raytun / Streisand, the bot's features and how to use subscriptions and v2ray configs.
 //   npx tgcloud run endpoints/admin_report '{"tool":"help_articles"}'                 → preview only (nothing written)
 //   npx tgcloud run endpoints/admin_report '{"tool":"help_articles","apply":true}'    → replaces ALL help rows (the old rows are kept in kv help:backup)

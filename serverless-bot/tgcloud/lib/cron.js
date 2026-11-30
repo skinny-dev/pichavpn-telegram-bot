@@ -222,7 +222,16 @@ const JOBS = [
   ['statusday', 300, statusDay],
   ['optimize_order', 1800, optimizeOrder],
   ['expireagent', 1800, expireAgent],
+  ['bfend', 600, bfEnd],
 ]
+
+// ---------- a timed campaign (the blackfriday tool): at the deadline kv bf:end, its category (kv bf:cat) is turned off, so the plans show «sold out»
+export async function bfEnd() {
+  const end = intval(await kvGet('bf:end')), cat = await kvGet('bf:cat')
+  if (!end || now() < end || !cat) return
+  await run(sql`UPDATE product SET status_product = 'disable' WHERE category = ${cat}`)
+  await kvSet('bf:end', '0')
+}
 
 // ---------- receipts waiting for a person: a customer who sent a receipt (Variza manual receipt, card, top-up) must not wait for days.
 // Every 30 minutes, daytime in Tehran (09–22): ONE digest to the administrators listing receipts older than 2 hours; each order is mentioned at most once per 24 h,
