@@ -105,6 +105,10 @@ await db.run(sql`UPDATE kv SET value = REPLACE(value, '"status":"draft"', '"stat
 const bc = await run('studio', { bot_copy: ['sx'] })
 const slx = JSON.parse((await db.get(sql`SELECT value FROM kv WHERE key = 'studio:posts'`)).value)
 check('studio: bot_copy makes «sx-bot» for the bot users only and leaves the sent original alone', bc.bot_copy[0].ok && slx.length === 2 && slx[0].status === 'sent' && slx[1].id === 'sx-bot' && slx[1].toBot === true && slx[1].toChannel === false && slx[1].status === 'draft')
+const bfe = Math.floor(Date.now() / 1000) + 5000
+const bfs = await run('blackfriday', { apply: true, end_epoch: bfe, skip: ['90:300'] })
+check('blackfriday: end_epoch sets the deadline exactly and skip leaves a plan out', bfs.applied === 5 && bfs.end_epoch === bfe && (await db.get(sql`SELECT value FROM kv WHERE key = 'bf:end'`)).value === String(bfe) && !(await db.get(sql`SELECT id FROM product WHERE code_product = 'bf90_300'`)))
+await run('blackfriday', { remove: true })
 await db.run(sql`DELETE FROM product`); await db.run(sql`DELETE FROM kv WHERE key IN ('storage:promo.json','bf:cat','bf:end')`)
 for (const [code, gb, days, price, cat] of [['p30', 90, 30, 450000, 'ماهانه'], ['p90', 200, 90, 900000, 'سه ماهه'], ['p180', 400, 180, 1680000, 'شش ماهه']]) await db.run(sql`INSERT INTO product (code_product,name_product,price_product,Volume_constraint,Service_time,Location,agent,note,data_limit_reset,one_buy_status,category,hide_panel,sort_order,status_product) VALUES (${code},'{volume} گیگ — {price} تومان',${String(price)},${String(gb)},${String(days)},'Germany','f','','no_reset','0',${cat},'{}',1,'active')`)
 const bpp = await run('bf_promo')

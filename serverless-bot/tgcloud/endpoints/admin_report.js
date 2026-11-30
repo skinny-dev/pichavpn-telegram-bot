@@ -491,7 +491,7 @@ const gatewayFee0 = 0.12
 //   npx tgcloud run endpoints/admin_report '{"tool":"blackfriday"}'                          → preview only
 //   npx tgcloud run endpoints/admin_report '{"tool":"blackfriday","apply":true,"hours":72}'  → creates them, deadline = now + 72 h (the answer has end_epoch for studio_post.sh)
 //   … '{"tool":"blackfriday","end":true}'      → turns them off now (they show «sold out») · '{"tool":"blackfriday","remove":true}' → deletes them
-//   options: "locations":["panel name",…] (default: the template's panel) · "template_id": a product id to clone · "category": the category name
+//   options: "end_epoch":<unix> (the same deadline as bf_promo) · "skip":["90:300"] (days:gb plans to leave out) · "locations":["panel name",…] (default: the template's panel) · "template_id": a product id to clone · "category": the category name
 const BF_PLANS = [[100, 90, 350000], [200, 90, 660000], [300, 90, 930000], [200, 180, 640000], [400, 180, 1200000], [600, 180, 1680000]]
 TOOLS.blackfriday = async (input, ctx) => {
   if (ctx && ctx.initData) throw new EndpointError('forbidden', { code: 'FORBIDDEN' })
@@ -506,10 +506,11 @@ TOOLS.blackfriday = async (input, ctx) => {
   const locations = Array.isArray(input?.locations) && input.locations.length ? input.locations.map(String) : [String(tpl.Location)]
   const hours = Math.max(1, Math.min(240, Number(input?.hours) || 72))
   const items = []
-  locations.forEach((loc, li) => BF_PLANS.forEach(([gb, days, price], i) => items.push({ code: `bf${days}_${gb}${locations.length > 1 ? '_' + (li + 1) : ''}`, loc, gb, days, price, order: i + 1 })))
+  const skip = new Set((Array.isArray(input?.skip) ? input.skip : []).map(String)) // "days:gb", e.g. "90:300"
+  locations.forEach((loc, li) => BF_PLANS.forEach(([gb, days, price], i) => skip.has(`${days}:${gb}`) || items.push({ code: `bf${days}_${gb}${locations.length > 1 ? '_' + (li + 1) : ''}`, loc, gb, days, price, order: i + 1 })))
   const have = new Set((await all(sql`SELECT code_product FROM product WHERE category = ${category}`)).map((r) => String(r.code_product)))
   const todo = items.filter((x) => !have.has(x.code))
-  const endAt = Math.floor(Date.now() / 1000) + hours * 3600
+  const endAt = Number(input?.end_epoch) > Date.now() / 1000 ? Math.floor(Number(input.end_epoch)) : Math.floor(Date.now() / 1000) + hours * 3600 // end_epoch: the same deadline as another campaign (bf_promo prints it)
   const out = { category, template: { id: tpl.id, name: tpl.name_product, panel: tpl.Location, inbounds: tpl.inbounds ? 'copied' : 'none', proxies: tpl.proxies ? 'copied' : 'none' }, locations, hours, plans: items.map((x) => `${x.days} روز / ${x.gb} گیگ / ${x.price}`), already_there: items.length - todo.length, partners_see_them: 'no (agent f only)', running_until_epoch: endNow || undefined }
   if (!input?.apply) return { ...out, preview_only: true, note: 'apply:true creates them; the deadline is now + hours' }
   for (const x of todo) {
