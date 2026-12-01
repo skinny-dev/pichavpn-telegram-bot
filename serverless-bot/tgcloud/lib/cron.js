@@ -14,6 +14,7 @@ import { studioTick } from './studio.js'
 import { eventsTick } from './events.js'
 import { partnersTick } from './partners.js'
 import { gateHealthRun, notifyAdmins, NAMES } from './gatehealth.js'
+import { custMonRun } from './custmon.js'
 import { notifyPartners, partnerDigestTick } from './partnerhub.js'
 import { emojiAutoSetup } from './emoji.js'
 import { reportTs } from './sms.js'
@@ -211,6 +212,7 @@ const JOBS = [
   ['partners', 3600, () => partnersTick()],
   ['partnerdigest', 1800, () => partnerDigestTick()],
   ['gatehealth', 120, () => gateHealthRun(gateNotify)],
+  ['custmon', 300, () => custMonRun(notifyAdmins)], // subscription host, panel API, nodes, failed orders → the administrators
   ['emojidefault', 3600, () => emojiAutoSetup(telegram)], // premium emoji are on by default: once, when nothing was ever set up
   ['notifications', 60, notifications],
   ['configtest', 120, configTest],
