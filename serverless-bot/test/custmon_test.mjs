@@ -168,4 +168,13 @@ calls.length = 0
 for (const r of adminMonitorRoutes) if (await r({ adminRow: { rule: 'administrator' }, from_id: '7001', text: '/monitor', datain: '' })) break
 const qv = String(calls.find(([m]) => /sendmessage/i.test(m))?.[1]?.text ?? '')
 check('/monitor shows every node with delay, loss, 7-day uptime and traffic, marked by quality', /کیفیت نودها/.test(qv) && /🟢 <code>nl-reverse<\/code> 109ms · افت 0%/.test(qv) && /41\.5Mb\/s/.test(qv) && /🟡 <code>usab<\/code>/.test(qv) && /🔴 <code>sto<\/code> خاموش/.test(qv), qv.slice(-420))
+// ---------- the hourly real test of every config: shown with speed, «does not connect» in red
+rep = { received: T() - 5, report: { problems: [{ key: 'cfg_divine.example:51140', text: 'کانفیگ «☁️ هلند» از ایران وصل نمی‌شود (تست واقعی)' }], stats: [], speed_at: T() - 600, speed: [{ name: '🇩🇪 تونل آلمان', kind: 'xhttp/reality', ok: true, ms: 689, mbps: 19.9 }, { name: '🇵🇱 تونل <لهستان>', kind: 'xhttp/reality', ok: true, ms: 603, mbps: 3 }, { name: '☁️ هلند', kind: 'tcp/reality', ok: false, ms: null, mbps: null }] } }
+sent.length = 0
+await irun()
+check('a config that does not connect in the real test is an alarm', sent.length === 1 && /☁️ هلند/.test(sent[0]) && /تست واقعی/.test(sent[0]), JSON.stringify(sent))
+calls.length = 0
+for (const r of adminMonitorRoutes) if (await r({ adminRow: { rule: 'administrator' }, from_id: '7001', text: '/monitor', datain: '' })) break
+const sv = String(calls.find(([m]) => /sendmessage/i.test(m))?.[1]?.text ?? '')
+check('/monitor lists the real test: speed and delay, slow in yellow, dead in red, HTML-safe', /تست واقعی کانفیگ‌ها/.test(sv) && /🟢 🇩🇪 تونل آلمان: 19\.9 مگابیت · 689ms/.test(sv) && /🟡 🇵🇱 تونل &lt;لهستان&gt;: 3 مگابیت/.test(sv) && /🔴 ☁️ هلند: وصل نمی‌شود/.test(sv), sv.slice(-500))
 process.exit(fails ? 1 : 0)

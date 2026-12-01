@@ -15,6 +15,7 @@
 #   CANARY_URL=https://dmc.theownlypwcha.top/sub/<token of a TEST user>   optional but recommended
 #   MIN_CONFIGS=5  CERT_DAYS=10  DISK_PCT=90  IGNORE_TUNNELS="name1 name2"  IGNORE_ENDPOINTS="host:port ..."
 #   LOSS_PCT=40  RTT_MS=350  LOAD_PER_CORE=4   (a node is «low quality» above these, two rounds in a row)
+#   SPEED_MIN=2  SPEED_MB=5   (the hourly real test, picha_speedtest.py next to this file: a config under SPEED_MIN Mbit/s is «very slow»)
 #   MON_HOST=pay.theownlypwcha.top  MON_PORT=18443   (the relay's name, reached through the tunnel port on 127.0.0.1)
 set -uo pipefail
 DIR=/etc/picha-monitor; ENVF=$DIR/env
@@ -22,7 +23,7 @@ SUB_NAME=dmc.theownlypwcha.top
 # defaults; the environment and then the settings file may override them
 MON_KEY="${MON_KEY:-}"; MON_HOST="${MON_HOST:-pay.theownlypwcha.top}"; MON_PORT="${MON_PORT:-18443}"; CANARY_URL="${CANARY_URL:-}"
 MIN_CONFIGS="${MIN_CONFIGS:-5}"; CERT_DAYS="${CERT_DAYS:-10}"; DISK_PCT="${DISK_PCT:-90}"; IGNORE_TUNNELS="${IGNORE_TUNNELS:-}"; IGNORE_ENDPOINTS="${IGNORE_ENDPOINTS:-}"
-LOSS_PCT="${LOSS_PCT:-40}"; RTT_MS="${RTT_MS:-350}"; LOAD_PER_CORE="${LOAD_PER_CORE:-4}"
+LOSS_PCT="${LOSS_PCT:-40}"; RTT_MS="${RTT_MS:-350}"; LOAD_PER_CORE="${LOAD_PER_CORE:-4}"; SPEED_MIN="${SPEED_MIN:-2}"; SPEED_MB="${SPEED_MB:-5}"
 # shellcheck disable=SC1090
 [ -r "$ENVF" ] && . "$ENVF"
 MODE="${1:-run}"
@@ -51,11 +52,34 @@ AccuracySec=30s
 [Install]
 WantedBy=timers.target
 U
+  if [ -f "$(dirname "$0")/picha_speedtest.py" ]; then
+    install -m 755 "$(dirname "$0")/picha_speedtest.py" /usr/local/sbin/picha-speedtest
+    cat > /etc/systemd/system/picha-speedtest.service <<U
+[Unit]
+Description=Picha real test of every config (connect + speed through a private xray client, test user's traffic)
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c '/usr/bin/python3 /usr/local/sbin/picha-speedtest --json --save /var/lib/picha-monitor/speed.json'
+Nice=15
+TimeoutStartSec=900
+U
+    cat > /etc/systemd/system/picha-speedtest.timer <<U
+[Unit]
+Description=Picha real config test every hour
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=1h
+RandomizedDelaySec=120
+[Install]
+WantedBy=timers.target
+U
+  fi
   systemctl daemon-reload; systemctl enable --now picha-monitor.timer
+  [ -f /etc/systemd/system/picha-speedtest.timer ] && systemctl enable --now picha-speedtest.timer
   echo "installed: /usr/local/sbin/picha-monitor, timer every 5 minutes. Settings: $ENVF"; exit 0;;
 --remove)
-  systemctl disable --now picha-monitor.timer 2>/dev/null || true
-  rm -f /etc/systemd/system/picha-monitor.service /etc/systemd/system/picha-monitor.timer /usr/local/sbin/picha-monitor; systemctl daemon-reload
+  systemctl disable --now picha-monitor.timer picha-speedtest.timer 2>/dev/null || true
+  rm -f /etc/systemd/system/picha-monitor.service /etc/systemd/system/picha-monitor.timer /usr/local/sbin/picha-monitor /etc/systemd/system/picha-speedtest.service /etc/systemd/system/picha-speedtest.timer /usr/local/sbin/picha-speedtest; systemctl daemon-reload
   echo "removed (settings in $DIR are kept)"; exit 0;;
 esac
 
@@ -153,7 +177,25 @@ fi
 LOAD=$(awk -v c="$(nproc)" '{printf "%.1f", $1 / c}' /proc/loadavg)
 awk -v l="$LOAD" -v m="$LOAD_PER_CORE" 'BEGIN {exit !(l >= m)}' && add load "بار سرور ایران بالاست (load به ازای هر هسته: $LOAD)"
 
-# 7) disk
+# 7) the hourly REAL test of every config (picha_speedtest.py writes speed.json): a config that does not connect, or is very slow
+SPEED="[]"; SPEED_AT=0
+if [ -s /var/lib/picha-monitor/speed.json ]; then
+  SPEED_AT=$(python3 -c 'import json; print(int(json.load(open("/var/lib/picha-monitor/speed.json")).get("at", 0)))' 2>/dev/null || echo 0)
+  if [ $(( $(date +%s) - SPEED_AT )) -lt 10800 ]; then   # older than 3 hours: the test itself stopped, say nothing from old numbers
+    SPEED=$(python3 -c 'import json; print(json.dumps(json.load(open("/var/lib/picha-monitor/speed.json")).get("results", [])))' 2>/dev/null || echo "[]")
+    while IFS=$'\t' read -r key text; do
+      [ -n "$key" ] || continue; has "${key#*_}" "$IGNORE_ENDPOINTS" && continue
+      add "$key" "$text"
+    done < <(printf '%s' "$SPEED" | MIN="$SPEED_MIN" python3 -c '
+import sys, json, os
+for r in json.load(sys.stdin):
+    ep = r.get("endpoint", ""); name = r.get("name", "")
+    if not r.get("ok"): print("cfg_%s\tکانفیگ «%s» از ایران وصل نمی‌شود (تست واقعی)" % (ep, name))
+    elif r.get("mbps") is not None and r["mbps"] < float(os.environ["MIN"]): print("slow_%s\tکانفیگ «%s» خیلی کند است: %s مگابیت" % (ep, name, r["mbps"]))' 2>/dev/null)
+  fi
+fi
+
+# 8) disk
 use=$(df -P / | awk 'NR==2 {gsub("%","",$5); print $5}'); [ "${use:-0}" -lt "$DISK_PCT" ] || add disk "دیسک سرور ایران ${use}% پر است"
 
 if [ "$MODE" = --print ]; then
@@ -165,12 +207,14 @@ fi
 
 # the report: the whole list every round (the bot compares it with the last one and tells the admins what changed)
 [ -n "$MON_KEY" ] || { echo "no MON_KEY in $ENVF: nothing reported"; exit 1; }
-json=$(printf '%s\n' "${P[@]:-}" | HOSTN="$(hostname)" STATS="$STATS" LOAD="$LOAD" python3 -c '
+json=$(printf '%s\n' "${P[@]:-}" | HOSTN="$(hostname)" STATS="$STATS" LOAD="$LOAD" SPEED="$SPEED" SPEED_AT="$SPEED_AT" python3 -c '
 import sys, json, os, time
 pr = [dict(key=k, text=t) for k, _, t in (l.rstrip("\n").partition("|") for l in sys.stdin) if k]
 try: stats = json.loads(os.environ.get("STATS") or "[]")
 except Exception: stats = []
-print(json.dumps(dict(at=int(time.time()), host=os.environ.get("HOSTN", ""), problems=pr, stats=stats, load=os.environ.get("LOAD", "")), ensure_ascii=False))') || { echo "could not build the report"; exit 1; }
+try: speed = [dict(name=r.get("name", ""), kind=r.get("kind", ""), ok=bool(r.get("ok")), ms=r.get("ms"), mbps=r.get("mbps")) for r in json.loads(os.environ.get("SPEED") or "[]")]
+except Exception: speed = []
+print(json.dumps(dict(at=int(time.time()), host=os.environ.get("HOSTN", ""), problems=pr, stats=stats, load=os.environ.get("LOAD", ""), speed=speed, speed_at=int(os.environ.get("SPEED_AT") or 0)), ensure_ascii=False))') || { echo "could not build the report"; exit 1; }
 code=$(curl -s -m 25 -o /dev/null -w '%{http_code}' --resolve "$MON_HOST:$MON_PORT:127.0.0.1" -H "X-Mon-Key: $MON_KEY" -H 'Content-Type: application/json' --data-binary "$json" "https://$MON_HOST:$MON_PORT/mon.php" 2>/dev/null || true)
 [ "$code" = 200 ] || { echo "report not accepted (HTTP ${code:-000})"; exit 1; }
 exit 0

@@ -29,6 +29,12 @@ async function view() {
     const row = (n) => `${mark(n)} <code>${n.name}</code> ${n.state !== 'online' ? 'خاموش' : `${n.rtt ?? '?'}ms · افت ${n.loss ?? '?'}%`} · ۷روز ${n.up7d}%${n.mbps !== null ? ` · ${n.mbps}Mb/s` : ''}`
     lines.push(`📶 کیفیت نودها (از سرور ایران، ${Math.max(0, Math.round((t - Number(q.at)) / 60))} دقیقه پیش${q.load ? ` · بار سرور ${q.load}` : ''})\n` + q.nodes.map(row).join('\n'))
   }
+  // the hourly REAL test: through every config of the test subscription, from the Iran server
+  if (q && Array.isArray(q.speed) && q.speed.length && t - Number(q.speed_at) < 10800) {
+    const safe = (s) => String(s ?? '').replace(/[&<>]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[ch])
+    const srow = (r) => `${!r.ok ? '🔴' : r.mbps !== null && r.mbps < 2 ? '🔴' : r.mbps !== null && r.mbps < 8 ? '🟡' : '🟢'} ${safe(r.name)}: ${!r.ok ? 'وصل نمی‌شود' : `${r.mbps ?? '?'} مگابیت · ${r.ms ?? '?'}ms`}`
+    lines.push(`🚀 تست واقعی کانفیگ‌ها (${Math.max(0, Math.round((t - Number(q.speed_at)) / 60))} دقیقه پیش، هر ساعت)\n` + q.speed.map(srow).join('\n'))
+  }
   const nBad = keys.filter((k) => st[k].ok === false).length
   const head = nBad ? `🚨 ${nBad} مشکل باز` : '✅ همه چیز سالم است'
   return { text: `🩺 <b>مانیتورینگ</b> — ${head}\nآخرین بررسی: ${Math.max(0, Math.round((t - at) / 60))} دقیقه پیش\n\n${lines.join('\n\n')}\n\nهر تغییری (خرابی یا برگشتن) خودکار برای ادمین‌ها فرستاده می‌شود.`, kb }

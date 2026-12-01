@@ -7,7 +7,7 @@ nothing of the node's xray is touched), then through that config:
   - one download      -> the speed (Mbit/s)
 It uses the traffic of the subscription it is given: use a TEST user's link.
 
-  python3 picha_speedtest.py [--mb 5] [--only <text in the name or host>] [--json] [--direct]
+  python3 picha_speedtest.py [--mb 5] [--only <text in the name or host>] [--json] [--direct] [--save <file>]
 The link comes from CANARY_URL in /etc/picha-monitor/env (or the environment). Nothing is printed of the link, uuid or keys.
 """
 import base64, json, os, re, subprocess, sys, tempfile, time, urllib.parse, glob
@@ -121,7 +121,7 @@ def test(xray, link, port, mb):
 
 def main():
     a = sys.argv[1:]
-    mb = int(a[a.index("--mb") + 1]) if "--mb" in a else 5
+    mb = int(a[a.index("--mb") + 1]) if "--mb" in a else int(env().get("SPEED_MB") or 5)
     only = a[a.index("--only") + 1] if "--only" in a else ""
     url = env().get("CANARY_URL", "")
     if SUB_NAME not in url: sys.exit("no CANARY_URL (a TEST user's link) in /etc/picha-monitor/env")
@@ -137,7 +137,10 @@ def main():
         r = test(xray, l, 23100 + i, mb); out.append(r)
         if "--json" not in a:
             print("%s %-30s %-14s %-40s %s" % ("OK  " if r["ok"] and not r["error"] else "FAIL", r["name"][:30], r["kind"], r["endpoint"], (f"{r['ms']}ms" if r["ms"] is not None else "") + (f"  {r['mbps']} Mbit/s" if r["mbps"] is not None else "") + (f"  ({r['error']})" if r["error"] else "") + (f"  [{r['fails']}/3 probes failed]" if r.get("fails") else "")), flush=True)
-    if "--json" in a: print(json.dumps(out, ensure_ascii=False))
+    if "--save" in a:  # what picha_monitor.sh reads (written at once, never a half file)
+        dst = a[a.index("--save") + 1]; os.makedirs(os.path.dirname(dst), exist_ok=True)
+        json.dump({"at": int(time.time()), "results": out}, open(dst + ".tmp", "w"), ensure_ascii=False); os.replace(dst + ".tmp", dst)
+    elif "--json" in a: print(json.dumps(out, ensure_ascii=False))
 
 
 if __name__ == "__main__":
