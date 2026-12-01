@@ -35,3 +35,10 @@ Customers' links look like `https://dmc.theownlypwcha.top:8000/sub/<token>`; por
 7. test: `curl -sI https://dmc.theownlypwcha.top/sub/<a real token>` → `200`; also from an Iranian vantage point (check-host.net, TCP 443)
 8. only then switch the bot: `npx tgcloud run endpoints/admin_panel_url '{"name":"<panel name>","sub_url":"https://dmc.theownlypwcha.top"}'` — «سرویس‌های من» then shows 443 links. Old :8000 links keep working.
 9. `certbot renew --cert-name dmc.theownlypwcha.top --dry-run` should pass; the old expired `bot.theownlypwcha.top` certificate is unused (Apache's default vhost uses it): `certbot delete --cert-name bot.theownlypwcha.top` once nothing needs it.
+
+
+## 5. Subscription relay for Iran (when the panel's IP range is blocked from Iran)
+Symptom: from the Iran server `curl https://dmc…/sub/…` times out on 443 AND 8000 (TLS never starts), while it answers from abroad. Changing the IP inside the same provider does not last.
+Fix without moving the panel: a TCP relay on a node whose IP Iran lets through (`scripts/sub_relay.sh`, nginx stream, nothing decrypted) forwarding 80/443/8000 to the panel; then the DNS A record of `dmc` points to that node.
+Old links (`:8000`) and new ones (443) both work again, customers do nothing, the certificate and its renewal (HTTP-01 on port 80) stay on the panel server because port 80 is relayed too.
+Check first (`bash sub_relay.sh --check`) that 80/443/8000 are free on the node (a VLESS inbound on 443 is the usual conflict). Test from the Iran server with `--resolve dmc…:443:NODE_IP` BEFORE changing the DNS.
