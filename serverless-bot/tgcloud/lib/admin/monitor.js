@@ -1,7 +1,7 @@
 // «🩺 مانیتورینگ» or /monitor: what the customer-path monitor (lib/custmon.js) knows right now, and a «check now» button. Administrators only; read-only.
 import { sendmessage, Editmessagetext, answerCallback } from '../tg.js'
 import { J } from '../php.js'
-import { stateGet, custMonRun } from '../custmon.js'
+import { stateGet, custMonRun, iranStatsGet } from '../custmon.js'
 import { notifyAdmins } from '../gatehealth.js'
 
 export const MONITOR_BTN = '🩺 مانیتورینگ'
@@ -21,6 +21,13 @@ async function view() {
     const bad = mine.filter((k) => st[k].ok === false)
     const good = mine.length - bad.length
     lines.push(`${title}\n` + [...bad.map((k) => `   🔴 ${st[k].label}: ${st[k].reason ?? ''}`), good ? `   🟢 ${good} مورد سالم` : ''].filter(Boolean).join('\n'))
+  }
+  // quality of every node as the Iran server measured it in its last report
+  const q = await iranStatsGet()
+  if (q && Array.isArray(q.nodes) && q.nodes.length && t - Number(q.at) < 3600) {
+    const mark = (n) => (n.state !== 'online' ? '🔴' : (n.loss !== null && n.loss >= 40) || (n.rtt !== null && n.rtt >= 350) ? '🔴' : (n.loss !== null && n.loss >= 10) || (n.rtt !== null && n.rtt >= 200) || n.up7d < 99 ? '🟡' : '🟢')
+    const row = (n) => `${mark(n)} <code>${n.name}</code> ${n.state !== 'online' ? 'خاموش' : `${n.rtt ?? '?'}ms · افت ${n.loss ?? '?'}%`} · ۷روز ${n.up7d}%${n.mbps !== null ? ` · ${n.mbps}Mb/s` : ''}`
+    lines.push(`📶 کیفیت نودها (از سرور ایران، ${Math.max(0, Math.round((t - Number(q.at)) / 60))} دقیقه پیش${q.load ? ` · بار سرور ${q.load}` : ''})\n` + q.nodes.map(row).join('\n'))
   }
   const nBad = keys.filter((k) => st[k].ok === false).length
   const head = nBad ? `🚨 ${nBad} مشکل باز` : '✅ همه چیز سالم است'

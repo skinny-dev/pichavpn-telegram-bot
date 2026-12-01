@@ -255,7 +255,7 @@ async function servicePage(c, m) {
     if (panel.type === 'WGDashboard') del('config', 'changestatus', 'change-location', 'changelink')
     if (panel.status_extend === 'off_extend') del('Extra_time', 'Extra_volume', 'extend')
     if (removeservice === 'off') del('removeservice')
-    if (showconfig === 'offconfig') del('config')
+    del('config') // «دریافت کانفیگ» is gone (owner's decision, 2026-12): one subscription link, which follows node changes by itself; single configs went stale
     if (panel.type === 'hiddify') del('changelink', 'changestatus', 'config')
     if (disorder === 'offdisorder') del('ekhtelal')
     if (String(inv.Service_time) === '0') del('Extra_time')

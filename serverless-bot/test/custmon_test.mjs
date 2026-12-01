@@ -158,4 +158,14 @@ const { systemContext } = await import('../tgcloud/lib/bot.js')
 let kbOk = null
 try { const sc = await systemContext(); sc.adminRow = { rule: 'administrator' }; kbOk = keyboardAdmin(sc).includes(MONITOR_BTN) } catch { kbOk = null } // without an export there are no texts: the keyboard cannot be built here
 if (kbOk !== null) check('the admin keyboard has the monitoring button', kbOk)
+// ---------- node quality numbers of the Iran report: kept for the view, never an alarm by themselves
+rep = { received: T() - 5, report: { problems: [], load: '2.4', stats: [{ name: 'nl-reverse', state: 'online', ip: '1.2.3.4', loss: 0, rtt: 109, up7d: 99.9, mbps: 41.5 }, { name: 'usa<b>', state: 'online', loss: 25, rtt: 166, up7d: 99.9, mbps: null }, { name: 'sto', state: 'offline', loss: null, rtt: null, up7d: 67.3, mbps: 0 }] } }
+sent.length = 0
+await irun()
+const q = JSON.parse(await kvGet('custmon:iran_stats'))
+check('quality numbers are stored (names cleaned), and are not an alarm', q.nodes.length === 3 && q.nodes[1].name === 'usab' && q.load === '2.4' && !sent.some((x) => x.startsWith('🚨')), JSON.stringify(q).slice(0, 200))
+calls.length = 0
+for (const r of adminMonitorRoutes) if (await r({ adminRow: { rule: 'administrator' }, from_id: '7001', text: '/monitor', datain: '' })) break
+const qv = String(calls.find(([m]) => /sendmessage/i.test(m))?.[1]?.text ?? '')
+check('/monitor shows every node with delay, loss, 7-day uptime and traffic, marked by quality', /کیفیت نودها/.test(qv) && /🟢 <code>nl-reverse<\/code> 109ms · افت 0%/.test(qv) && /41\.5Mb\/s/.test(qv) && /🟡 <code>usab<\/code>/.test(qv) && /🔴 <code>sto<\/code> خاموش/.test(qv), qv.slice(-420))
 process.exit(fails ? 1 : 0)

@@ -77,6 +77,7 @@ async function collect(probes, t) {
     if (rep && got > 0) { // 0 = it never reported (not installed yet): nothing to say
       const age = t - got
       out['iran:silent'] = { label: 'مانیتور سرور ایران', ok: age < IRAN_SILENT, reason: `${Math.round(age / 60)} دقیقه است گزارشی از سرور ایران نرسیده (سرور، تونل یا خود مانیتور)`, noHysteresis: true }
+      if (age < IRAN_SILENT) out.__iranStats = { at: got, load: String(rep.report?.load ?? '').slice(0, 8), nodes: (Array.isArray(rep.report?.stats) ? rep.report.stats : []).slice(0, 40).map((n) => ({ name: String(n?.name ?? '').replace(/[^A-Za-z0-9_.-]/g, '').slice(0, 40), state: String(n?.state ?? '').replace(/[^a-z_]/g, '').slice(0, 12), rtt: Number.isFinite(Number(n?.rtt)) && n?.rtt !== null ? Number(n.rtt) : null, loss: Number.isFinite(Number(n?.loss)) && n?.loss !== null ? Number(n.loss) : null, up7d: Number(n?.up7d) || 0, mbps: Number.isFinite(Number(n?.mbps)) && n?.mbps !== null ? Number(n.mbps) : null })) }
       if (age < IRAN_SILENT) for (const pr of (Array.isArray(rep.report?.problems) ? rep.report.problems : []).slice(0, 30)) {
         const key = String(pr?.key ?? '').replace(/[^A-Za-z0-9_.:-]/g, '').slice(0, 80)
         if (key) out['iran:' + key] = { label: 'از داخل ایران', ok: false, reason: esc(String(pr.text ?? '').slice(0, 200)), noHysteresis: true } // the script already retried
@@ -95,6 +96,7 @@ export async function custMonRun(notify = async () => {}, probes = PROBES) {
   if ((await kvGet('custmon:off')) === '1') return {}
   const state = await stateGet(), t = now()
   const seen = await collect(probes, t)
+  if (seen.__iranStats) { await kvSet('custmon:iran_stats', JSON.stringify(seen.__iranStats)); delete seen.__iranStats } // numbers for the admin view, not a check
   const down = [], up = []
   for (const [key, r] of Object.entries(seen)) {
     const old = state[key] || { ok: true, fails: 0, since: t }
@@ -122,6 +124,8 @@ export async function custMonRun(notify = async () => {}, probes = PROBES) {
   if (up.length) await notify(`✅ <b>دوباره سالم شد</b>\n${up.map((x) => '• ' + x).join('\n')}`)
   return state
 }
+
+export const iranStatsGet = async () => { try { return JSON.parse((await kvGet('custmon:iran_stats')) || 'null') } catch { return null } }
 
 /** a short text of what is down right now (for an admin button or the CLI) */
 export async function custMonText() {
