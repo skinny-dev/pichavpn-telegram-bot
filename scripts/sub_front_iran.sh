@@ -12,6 +12,8 @@
 set -euo pipefail
 MODE="${1:-status}"; SRC="${2:-}"
 SUB_NAME="${SUB_NAME:-dmc.theownlypwcha.top}"
+# more names served by the same panel server (the old-links redirect site): same road as the subscription
+EXTRA_NAMES="${EXTRA_NAMES-fa-bot.theownlypwcha.top}"
 DIR=/etc/picha-front; UNIT=/etc/systemd/system/picha-front.service; RULE=/usr/local/sbin/picha-front-rule
 [ "$(id -u)" = 0 ] || { echo "run as root"; exit 1; }
 
@@ -60,6 +62,7 @@ events { worker_connections 65536; }
 stream {
   map \$ssl_preread_server_name \$picha_backend {
     $SUB_NAME 127.0.0.1:18443;
+$(for n in $EXTRA_NAMES; do echo "    $n 127.0.0.1:18443;"; done)
     default   127.0.0.1:443;
   }
   server { listen 4430; ssl_preread on; proxy_pass \$picha_backend; proxy_connect_timeout 8s; }
