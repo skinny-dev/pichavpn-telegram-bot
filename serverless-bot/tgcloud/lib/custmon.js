@@ -7,7 +7,8 @@
 // Hysteresis like gatehealth: told after 2 failed checks in a row (one timeout is not an outage), once; and once again when it is back.
 // Off switch: kv custmon:off = '1'. What only a machine INSIDE Iran can see (each config's port, the tunnels) is watched by scripts/picha_monitor.sh.
 import { all, sql, kvGet, kvSet } from './db.js'
-import { withTimeout } from './timer.js'
+import { fetch } from 'sdk'
+import { withTimeout, abortAfter } from './timer.js'
 import { reach } from './gatehealth.js'
 import { panelGet } from './panel.js'
 
@@ -19,10 +20,20 @@ const hostOf = (u) => { const m = /^https:\/\/([^/:?#]+)(?::(\d+))?/i.exec(Strin
 const esc = (s) => String(s ?? '').replace(/[&<>]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[ch])
 const short = (e) => String((e && e.message) || e).slice(0, 80)
 
+export const IRAN_SILENT = 1200 // the Iran server reports every 5 minutes: 20 minutes of silence is itself a problem
 export const PROBES = {
   reach,
   system: (panel) => withTimeout(panelGet(panel, '/api/system'), 10000),
   nodes: (panel) => withTimeout(panelGet(panel, '/api/nodes'), 10000),
+  /** the last report of scripts/picha_monitor.sh (the Iran server), kept by the relay's mon.php. null = no relay configured */
+  iran: async () => {
+    const url = String((await kvGet('config:pay_relay_url')) || '').replace(/\/+$/, ''), key = String((await kvGet('config:pay_relay_key')) || '')
+    if (!url || !key) return null
+    const res = await withTimeout(fetch(`${url}/mon.php`, { headers: { 'X-Relay-Key': key, Accept: 'application/json' }, ...abortAfter(8000) }), 8000)
+    if (res.status === 404) return null // the relay has no mon.php yet
+    if (res.status !== 200) throw new Error('HTTP ' + res.status)
+    return JSON.parse(await res.text())
+  },
 }
 
 export const stateGet = async () => { try { return JSON.parse((await kvGet('custmon:state')) || '{}') || {} } catch { return {} } }
@@ -58,6 +69,20 @@ async function collect(probes, t) {
       out[`node:${name}:${n.id ?? n.name}`] = { label: `نود «${esc(n.name ?? n.id)}»`, ok: st === 'connected', reason: esc([st, n.message].filter(Boolean).join(': ').slice(0, 80)) || 'وصل نیست' }
     }
   }
+  // what only the Iran server can see (each config's port, the tunnels, the front): its own report, relayed
+  if (probes.iran) {
+    let rep
+    try { rep = await probes.iran() } catch (e) { out['iran:silent'] = { label: 'مانیتور سرور ایران', probeError: short(e) }; rep = undefined }
+    const got = Number(rep?.received) || 0
+    if (rep && got > 0) { // 0 = it never reported (not installed yet): nothing to say
+      const age = t - got
+      out['iran:silent'] = { label: 'مانیتور سرور ایران', ok: age < IRAN_SILENT, reason: `${Math.round(age / 60)} دقیقه است گزارشی از سرور ایران نرسیده (سرور، تونل یا خود مانیتور)`, noHysteresis: true }
+      if (age < IRAN_SILENT) for (const pr of (Array.isArray(rep.report?.problems) ? rep.report.problems : []).slice(0, 30)) {
+        const key = String(pr?.key ?? '').replace(/[^A-Za-z0-9_.:-]/g, '').slice(0, 80)
+        if (key) out['iran:' + key] = { label: 'از داخل ایران', ok: false, reason: esc(String(pr.text ?? '').slice(0, 200)), noHysteresis: true } // the script already retried
+      }
+    }
+  }
   // purchases / renewals failing in a row
   const lines = String((await kvGet('log:order_failures')) || '').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l) } catch { return null } }).filter((x) => x && Number(x.at) >= t - ORDER_WINDOW)
   const lastReason = lines.length ? esc(String(lines[lines.length - 1].reason ?? '').slice(0, 80)) : ''
@@ -86,7 +111,12 @@ export async function custMonRun(notify = async () => {}, probes = PROBES) {
     }
     state[key] = st
   }
-  for (const key of Object.keys(state)) if (!(key in seen)) delete state[key] // a panel or node that is gone is no longer watched
+  for (const key of Object.keys(state)) if (!(key in seen)) {
+    // an Iran-side problem is listed only while it lasts: gone from a FRESH report = solved. (A panel or node that is gone is simply no longer watched.)
+    if (key.startsWith('iran:') && state[key].ok === false && seen['iran:silent']?.ok === true) up.push(`${state[key].label}: ${state[key].reason ?? ''}`)
+    if (key.startsWith('iran:') && seen['iran:silent']?.ok !== true) continue // no fresh report: keep what was known
+    delete state[key]
+  }
   await kvSet('custmon:state', JSON.stringify(state)) // before telling: a failed send must not repeat the same alarm every round
   if (down.length) await notify(`🚨 <b>مشکل در مسیر مشتری</b>\n${down.map((x) => '• ' + x).join('\n')}`)
   if (up.length) await notify(`✅ <b>دوباره سالم شد</b>\n${up.map((x) => '• ' + x).join('\n')}`)

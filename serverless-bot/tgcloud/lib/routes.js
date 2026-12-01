@@ -12,6 +12,7 @@ import { payRoutes } from './routes/pay.js'
 import { adminPayRoutes, adminAgentRoutes } from './admin/payments.js'
 import { adminRelayRoutes } from './admin/relay.js'
 import { adminGatewayRoutes } from './admin/gateways.js'
+import { adminMonitorRoutes } from './admin/monitor.js'
 import { adminCareRoutes } from './admin/care.js'
 import { careRoutes } from './care.js'
 import { fitRoutes, adminFitRoutes } from './fit.js'
@@ -45,6 +46,7 @@ export const routes = [
 export const adminRoutes = [
   ...adminRelayRoutes,
   ...adminGatewayRoutes,
+  ...adminMonitorRoutes,
   ...adminCareRoutes,
   ...adminFitRoutes,
   ...adminPulseRoutes,

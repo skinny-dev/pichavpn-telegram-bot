@@ -98,4 +98,64 @@ world.system = false
 const bad = async () => { throw new Error('telegram down') }
 await M.custMonRun(bad, probes).catch(() => {}); await M.custMonRun(bad, probes).catch(() => {})
 check('the state is saved before telling (a failed send is not retried forever)', JSON.parse(await kvGet('custmon:state'))['panel:main'].ok === false)
+// ---------- the Iran server's report (relayed): problems are told at once, a problem that left a FRESH report is «back», silence is a problem
+await db.run(sql`DELETE FROM kv WHERE key = 'custmon:state'`)
+world.sub = true; world.system = true; sent.length = 0
+let rep = null
+const ip = { ...probes, iran: async () => rep }
+const irun = () => M.custMonRun(notify, ip)
+const T = () => Math.floor(Date.now() / 1000)
+await irun()
+check('no relay / no mailbox: nothing about Iran is said', sent.length === 0 && !('iran:silent' in JSON.parse(await kvGet('custmon:state'))))
+rep = { received: 0, report: null }
+await irun()
+check('the Iran monitor never reported (not installed): still nothing', sent.length === 0)
+rep = { received: T() - 60, report: { problems: [] } }
+await irun()
+check('a fresh, empty report: all fine, nobody told', sent.length === 0 && JSON.parse(await kvGet('custmon:state'))['iran:silent'].ok === true)
+rep = { received: T() - 30, report: { problems: [{ key: 'ep_immortal.example:5555', text: 'کانفیگ immortal.example:5555 از ایران وصل نمی‌شود' }, { key: 'tun_x', text: 'تونل x: <offline>' }] } }
+await irun()
+check('problems seen from Iran are told at once, in one message, HTML-safe', sent.length === 1 && /از داخل ایران/.test(sent[0]) && /immortal\.example:5555/.test(sent[0]) && /&lt;offline&gt;/.test(sent[0]), JSON.stringify(sent))
+rep = { ...rep, received: T() - 10 }
+await irun()
+check('the same report again: no repeat', sent.length === 1)
+rep = { received: T() - 5, report: { problems: [{ key: 'tun_x', text: 'تونل x: <offline>' }] } }
+await irun()
+check('one of them left the report: told as back, the other stays quiet', sent.length === 2 && sent[1].startsWith('✅') && /immortal/.test(sent[1]) && !/تونل x/.test(sent[1]), JSON.stringify(sent))
+rep = { received: T() - 5000, report: { problems: [] } }
+await irun()
+check('silence (no report for long) is itself an alarm, and what was open is not called solved', sent.length === 3 && sent[2].startsWith('🚨') && /گزارشی از سرور ایران نرسیده/.test(sent[2]) && JSON.parse(await kvGet('custmon:state'))['iran:tun_x']?.ok === false, JSON.stringify(sent))
+await irun()
+check('silence is not repeated', sent.length === 3)
+rep = { received: T() - 5, report: { problems: [] } }
+await irun()
+check('reports are back and clean: everything is closed in one message', sent.length === 4 && sent[3].startsWith('✅') && /مانیتور سرور ایران/.test(sent[3]) && /تونل x/.test(sent[3]), JSON.stringify(sent))
+const thrower = { ...probes, iran: async () => { throw new Error('HTTP 502') } }
+await M.custMonRun(notify, thrower); await M.custMonRun(notify, thrower)
+check('the relay not answering is not reported as an Iran problem (gatehealth watches the relay)', sent.length === 4, JSON.stringify(sent))
+
+// ---------- the admin view: «🩺 مانیتورینگ» / /monitor, and «check now»
+const { adminMonitorRoutes, MONITOR_BTN } = await import('../tgcloud/lib/admin/monitor.js')
+const { calls } = await import('sdk')
+rep = { received: T() - 5, report: { problems: [{ key: 'tun_x', text: 'تونل x: offline' }] } }
+await irun()
+const c = { adminRow: { rule: 'administrator' }, from_id: '7001', text: '/monitor', datain: '' }
+calls.length = 0
+let handled = false
+for (const r of adminMonitorRoutes) if (await r(c)) { handled = true; break }
+const viewText = String(calls.find(([m]) => /sendmessage/i.test(m))?.[1]?.text ?? '')
+check('/monitor shows the open problem, the healthy groups and a check-now button', handled && /1 مشکل باز/.test(viewText) && /تونل x/.test(viewText) && /لینک اشتراک/.test(viewText) && JSON.stringify(calls).includes('cm_check'), viewText.slice(0, 300))
+const c2 = { adminRow: { rule: 'administrator' }, from_id: '7001', text: MONITOR_BTN, datain: '' }
+calls.length = 0; handled = false
+for (const r of adminMonitorRoutes) if (await r(c2)) { handled = true; break }
+check('the keyboard button opens the same view', handled && calls.some(([m]) => /sendmessage/i.test(m)))
+const c3 = { adminRow: { rule: 'Seller' }, from_id: '7002', text: '/monitor', datain: '' }
+handled = false
+for (const r of adminMonitorRoutes) if (await r(c3)) { handled = true; break }
+check('only administrators see it', handled === false)
+const { keyboardAdmin } = await import('../tgcloud/lib/admin/keyboards.js')
+const { systemContext } = await import('../tgcloud/lib/bot.js')
+let kbOk = null
+try { const sc = await systemContext(); sc.adminRow = { rule: 'administrator' }; kbOk = keyboardAdmin(sc).includes(MONITOR_BTN) } catch { kbOk = null } // without an export there are no texts: the keyboard cannot be built here
+if (kbOk !== null) check('the admin keyboard has the monitoring button', kbOk)
 process.exit(fails ? 1 : 0)
