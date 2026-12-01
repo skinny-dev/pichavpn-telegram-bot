@@ -17,7 +17,16 @@ Old `:8000` links and new 443 links both work; customers change nothing. Then DN
 - Nodes (PasarGuard hybrid, xray on 443 too): pl-aeza `2.56.126.231` (hostname `surprised-violet`), Finland `94.228.168.219`, USA `82.148.231.199`, NL `79.137.196.234`, Germany `178.83.45.241`. A node called `attractive-peach` (IP not recorded yet) has nginx relay installed with the DEFAULT ports (80/443/8000).
 - BackPack tunnels go node → Iran (reverse). Its create form REFUSES port 443 ("already in use on this server"); use high ports.
 
-## What is left, in this order
+## Status on 2026-12-01: steps 1 to 5 are DONE, only step 6 is left
+- Relay node (tunnel peer): USA `82.148.231.199` (hostname `nuclear-fuchsia`), nginx stream on 18080/18443/18000 → panel. It was chosen because it is the only allowed node whose port 22 answers from the owner's network. If this node goes away the subscription stops (the VPN does not): run step 1 and 2 on another node.
+- BackPack tunnel: a NEW one, written by hand in the same layout as `usa-reverse`: `/etc/backpack/sub-relay-usa.toml` on Iran (server, port 1396, ports 18443/18000/18080) and `/etc/backpack/sub-relay-usa-kharej.toml` on USA (client), each with its own `backpack-<name>.service`.
+- Iran: `picha-front` is ON for everybody (`/root/sub_front_iran.sh`), DNS `dmc` A → `95.38.38.14` (DNS only). Checked from the laptop, from Iran and from abroad: 443 and 8000 answer with the panel's certificate.
+- Found on the way: customers reach the Iran server on the tunnel ports (2070, 7464, 8082, 8084, 8460, …), almost nothing arrives on 443, so the front carries very little VPN traffic.
+- Rollback: Cloudflare `dmc` A → `168.222.43.226`, then on Iran `bash /root/sub_front_iran.sh off`.
+- Allowed nodes (owner's rule): only `79.137.196.234`, `2.56.126.231`, `82.148.231.199`, `94.228.168.219`. The laptop key is installed on Iran and USA only; the panel still needs it for step 6.
+- apt on the USA node hangs on IPv4 to the Ubuntu mirror: use `Acquire::ForceIPv6 "true"` (a temporary `APT_CONFIG` file). On Iran run apt with `NEEDRESTART_SUSPEND=1` so no service is restarted.
+
+## The steps (1 to 5 done, see above)
 1. On the foreign node that will be the tunnel peer: `P80=18080 P443=18443 P8000=18000 bash scripts/sub_relay.sh` (the script refuses if a port is in use and tests the config; expect 404 from the panel for `/sub/test`).
 2. In BackPack on the Iran server: create a tunnel to that node forwarding TCP `18443`, `18000`, `18080` (same number on both sides); apply it on the node (`backpack link apply '…'`). Do not touch the existing tunnels.
 3. On Iran, check: `curl -sk --resolve dmc.theownlypwcha.top:18443:127.0.0.1 https://dmc.theownlypwcha.top:18443/sub/test` → must print 404.

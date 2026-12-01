@@ -52,10 +52,11 @@ mkdir -p "$DIR"
 if [ "$MODE" = test ]; then echo "$SRC" > "$DIR/src"; else : > "$DIR/src"; fi
 cat > "$DIR/nginx.conf" <<CONF
 load_module $MOD;
-worker_processes 1;
+worker_processes auto;
+worker_rlimit_nofile 200000;
 pid /run/picha-front.pid;
 error_log /var/log/picha-front.log warn;
-events { worker_connections 4096; }
+events { worker_connections 65536; }
 stream {
   map \$ssl_preread_server_name \$picha_backend {
     $SUB_NAME 127.0.0.1:18443;
@@ -90,6 +91,7 @@ ExecStartPost=/bin/sh -c 'sleep 1; $RULE add'
 ExecStopPost=$RULE del
 Restart=always
 RestartSec=2
+LimitNOFILE=1048576
 [Install]
 WantedBy=multi-user.target
 U
