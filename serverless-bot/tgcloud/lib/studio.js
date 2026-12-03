@@ -125,7 +125,7 @@ export async function settingsGet() {
 }
 
 export function normalize(p, old = {}) {
-  const cta = (Array.isArray(p.cta) ? p.cta : []).map((b) => ({ key: String(b.key), ...(b.url ? { url: String(b.url) } : {}), ...(b.label ? { label: String(b.label).slice(0, 40) } : {}), ...(b.code ? { code: String(b.code).slice(0, 40) } : {}), ...(STYLES.includes(b.style) ? { style: b.style } : {}) }))
+  const cta = (Array.isArray(p.cta) ? p.cta : []).map((b) => ({ key: String(b.key), ...(b.url ? { url: String(b.url) } : {}), ...(b.label ? { label: /<tg-emoji/i.test(String(b.label)) ? String(b.label).slice(0, 400) : String(b.label).slice(0, 40) } : {}), ...(b.code ? { code: String(b.code).slice(0, 40) } : {}), ...(STYLES.includes(b.style) ? { style: b.style } : {}) }))
   // who gets it: the channel and/or every user of the bot (two ticks); neither → only the administrators (a preview). Older posts carry the single `audience` word.
   const wantsOf = (o) => ({ c: o.toChannel ?? (o.audience === undefined ? undefined : o.audience === 'channel' || o.audience === 'both'), b: o.toBot ?? (o.audience === undefined ? undefined : o.audience === 'bot' || o.audience === 'both') })
   const np = wantsOf(p), op = wantsOf(old)

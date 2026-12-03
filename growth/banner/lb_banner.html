@@ -1,0 +1,170 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+@font-face{font-family:Vaz;src:url(fonts/vazirmatn-arabic.woff2) format('woff2');font-weight:100 900}
+@font-face{font-family:Vaz;src:url(fonts/vazirmatn-latin.woff2) format('woff2');font-weight:100 900;unicode-range:U+0000-024F}
+html,body{margin:0;background:#000}svg{display:block}
+.t{font-family:Vaz;direction:rtl;unicode-bidi:embed}
+</style></head><body>
+<!-- «⚡ خودکار» launch banner, Y2K glossy palette (#42BCE8 / #FAFCFD / #E2A7E9 on #000). 1280x720.
+     Left: the config list as customers see it in their app (real host names). Right: ⚡ core → the four countries. -->
+<svg width="1280" height="720" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+<defs>
+  <radialGradient id="bgGlow" cx="50%" cy="50%" r="55%"><stop offset="0" stop-color="#42BCE8" stop-opacity=".26"/><stop offset=".45" stop-color="#42BCE8" stop-opacity=".07"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+  <radialGradient id="pinkGlow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#E2A7E9" stop-opacity=".22"/><stop offset="1" stop-color="#E2A7E9" stop-opacity="0"/></radialGradient>
+  <radialGradient id="orb" cx="40%" cy="32%" r="75%">
+    <stop offset="0" stop-color="#FAFCFD" stop-opacity=".55"/><stop offset=".25" stop-color="#8fd8f3" stop-opacity=".35"/>
+    <stop offset=".65" stop-color="#42BCE8" stop-opacity=".22"/><stop offset=".9" stop-color="#E2A7E9" stop-opacity=".35"/><stop offset="1" stop-color="#FAFCFD" stop-opacity=".6"/>
+  </radialGradient>
+  <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FAFCFD"/><stop offset=".5" stop-color="#42BCE8"/><stop offset="1" stop-color="#E2A7E9"/></linearGradient>
+  <linearGradient id="bolt" x1="0" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="#FAFCFD"/><stop offset=".35" stop-color="#7fd3f1"/><stop offset=".7" stop-color="#42BCE8"/><stop offset="1" stop-color="#E2A7E9"/></linearGradient>
+  <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#FAFCFD" stop-opacity=".55"/><stop offset=".3" stop-color="#42BCE8" stop-opacity=".45"/><stop offset=".75" stop-color="#2a7fa6" stop-opacity=".35"/><stop offset="1" stop-color="#E2A7E9" stop-opacity=".5"/>
+  </linearGradient>
+  <linearGradient id="glassDim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FAFCFD" stop-opacity=".18"/><stop offset=".5" stop-color="#E2A7E9" stop-opacity=".14"/><stop offset="1" stop-color="#E2A7E9" stop-opacity=".28"/></linearGradient>
+  <linearGradient id="panel" x1="0" y1="0" x2=".4" y2="1"><stop offset="0" stop-color="#FAFCFD" stop-opacity=".16"/><stop offset=".4" stop-color="#42BCE8" stop-opacity=".08"/><stop offset="1" stop-color="#E2A7E9" stop-opacity=".12"/></linearGradient>
+  <linearGradient id="row" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FAFCFD" stop-opacity=".10"/><stop offset="1" stop-color="#42BCE8" stop-opacity=".06"/></linearGradient>
+  <linearGradient id="rowHot" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#42BCE8" stop-opacity=".75"/><stop offset=".6" stop-color="#2a8fbd" stop-opacity=".55"/><stop offset="1" stop-color="#E2A7E9" stop-opacity=".6"/></linearGradient>
+  <linearGradient id="slot" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FAFCFD" stop-opacity=".9"/><stop offset=".45" stop-color="#9ee0f6" stop-opacity=".75"/><stop offset="1" stop-color="#42BCE8" stop-opacity=".85"/></linearGradient>
+  <linearGradient id="beam" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#E2A7E9"/><stop offset=".5" stop-color="#FAFCFD"/><stop offset="1" stop-color="#42BCE8"/></linearGradient>
+  <filter id="blur8" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="8"/></filter>
+  <filter id="blur3" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3"/></filter>
+  <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="14"/></filter>
+  <symbol id="spark" viewBox="-10 -10 20 20"><path d="M0-10C1 -2 2 -1 10 0C2 1 1 2 0 10C-1 2 -2 1 -10 0C-2 -1 -1 -2 0-10Z" fill="#FAFCFD"/></symbol>
+  <clipPath id="fc"><rect width="36" height="26" rx="6"/></clipPath>
+  <!-- flags 36x26 (drawn, so they look the same on every system) -->
+  <g id="f-de" clip-path="url(#fc)"><rect width="36" height="9" fill="#111"/><rect y="8.6" width="36" height="9" fill="#dd2a2a"/><rect y="17.3" width="36" height="9" fill="#f5c400"/></g>
+  <g id="f-nl" clip-path="url(#fc)"><rect width="36" height="9" fill="#c8102e"/><rect y="8.6" width="36" height="9" fill="#fff"/><rect y="17.3" width="36" height="9" fill="#21468b"/></g>
+  <g id="f-fi" clip-path="url(#fc)"><rect width="36" height="26" fill="#fff"/><rect x="10" width="7" height="26" fill="#1d4ea3"/><rect y="9.5" width="36" height="7" fill="#1d4ea3"/></g>
+  <g id="f-us" clip-path="url(#fc)"><rect width="36" height="26" fill="#fff"/><g fill="#c8102e"><rect width="36" height="3.7"/><rect y="7.4" width="36" height="3.7"/><rect y="14.8" width="36" height="3.7"/><rect y="22.2" width="36" height="3.8"/></g><rect width="16" height="14.8" fill="#2a3a7a"/><g fill="#fff"><circle cx="4" cy="4" r="1"/><circle cx="8" cy="4" r="1"/><circle cx="12" cy="4" r="1"/><circle cx="6" cy="7.5" r="1"/><circle cx="10" cy="7.5" r="1"/><circle cx="4" cy="11" r="1"/><circle cx="8" cy="11" r="1"/><circle cx="12" cy="11" r="1"/></g></g>
+  <g id="flagFrame"><rect width="36" height="26" rx="6" fill="none" stroke="#FAFCFD" stroke-opacity=".6" stroke-width="1.5"/><path d="M5 4h26" stroke="#fff" stroke-opacity=".45" stroke-width="2" stroke-linecap="round"/></g>
+
+  <!-- glossy server tower 150 x 200 (used scaled) -->
+  <g id="server">
+    <rect x="0" y="0" width="150" height="200" rx="34" fill="url(#glass)" stroke="#FAFCFD" stroke-opacity=".55" stroke-width="2"/>
+    <rect x="6" y="6" width="138" height="188" rx="29" fill="none" stroke="#42BCE8" stroke-opacity=".5" stroke-width="1.5"/>
+    <rect x="20" y="26" width="110" height="40" rx="20" fill="url(#slot)"/><rect x="20" y="80" width="110" height="40" rx="20" fill="url(#slot)"/><rect x="20" y="134" width="110" height="40" rx="20" fill="url(#slot)"/>
+    <g stroke="#1b6d93" stroke-opacity=".55" stroke-width="4" stroke-linecap="round"><path d="M72 50h40M72 104h40M72 158h40"/></g>
+    <g fill="#42BCE8" filter="url(#blur3)"><circle cx="42" cy="50" r="11"/><circle cx="42" cy="104" r="11"/><circle cx="42" cy="158" r="11"/></g>
+    <g fill="#FAFCFD"><circle cx="42" cy="50" r="7"/><circle cx="42" cy="104" r="7"/><circle cx="42" cy="158" r="7"/></g>
+    <g fill="#FAFCFD" opacity=".6"><rect x="56" y="31" width="60" height="6" rx="3"/><rect x="56" y="85" width="60" height="6" rx="3"/><rect x="56" y="139" width="60" height="6" rx="3"/></g>
+    <path d="M24 14C60 4 100 4 128 14" stroke="#FAFCFD" stroke-width="5" stroke-linecap="round" fill="none" opacity=".85"/>
+  </g>
+  <g id="serverDown">
+    <rect x="0" y="0" width="150" height="200" rx="34" fill="url(#glassDim)" stroke="#E2A7E9" stroke-opacity=".45" stroke-width="2"/>
+    <g fill="#E2A7E9" fill-opacity=".16"><rect x="20" y="26" width="110" height="40" rx="20"/><rect x="20" y="80" width="110" height="40" rx="20"/><rect x="20" y="134" width="110" height="40" rx="20"/></g>
+    <g fill="#E2A7E9" opacity=".75"><circle cx="42" cy="50" r="7"/><circle cx="42" cy="104" r="7"/><circle cx="42" cy="158" r="7"/></g>
+    <path d="M24 14C60 4 100 4 128 14" stroke="#FAFCFD" stroke-width="4" stroke-linecap="round" fill="none" opacity=".35"/>
+  </g>
+  <!-- small bolt 24x30 -->
+  <path id="miniBolt" d="M15 0L0 17H10L6 30L22 12H12L18 0Z"/>
+</defs>
+
+<rect width="1280" height="720" fill="#000"/>
+<ellipse cx="820" cy="360" rx="620" ry="400" fill="url(#bgGlow)"/>
+<ellipse cx="1150" cy="600" rx="230" ry="180" fill="url(#pinkGlow)"/>
+<ellipse cx="200" cy="120" rx="260" ry="160" fill="url(#pinkGlow)" opacity=".7"/>
+<g stroke="#42BCE8" stroke-opacity=".10" stroke-width="1.2" fill="none">
+  <path d="M0 640H1280M0 680H1280"/>
+  <path d="M780 600L200 720M780 600L520 720M780 600L780 720M780 600L1040 720M780 600L1280 700"/>
+</g>
+
+<!-- ============ LEFT: the config list in the customer's app ============ -->
+<g>
+  <rect x="48" y="96" width="470" height="528" rx="38" fill="url(#panel)" stroke="url(#rim)" stroke-opacity=".7" stroke-width="2"/>
+  <rect x="56" y="104" width="454" height="512" rx="31" fill="none" stroke="#FAFCFD" stroke-opacity=".12" stroke-width="1.5"/>
+  <path d="M100 112C200 100 380 100 468 112" stroke="#FAFCFD" stroke-width="4" stroke-linecap="round" fill="none" opacity=".55"/>
+  <!-- window dots -->
+  <g><circle cx="470" cy="138" r="6" fill="#E2A7E9"/><circle cx="450" cy="138" r="6" fill="#42BCE8"/><circle cx="430" cy="138" r="6" fill="#FAFCFD" opacity=".7"/></g>
+
+  <!-- row 1: ⚡ خودکار (selected, glowing) -->
+  <rect x="62" y="162" width="442" height="92" rx="26" fill="#42BCE8" opacity=".45" filter="url(#soft)"/>
+  <rect x="68" y="166" width="430" height="84" rx="24" fill="url(#rowHot)" stroke="#FAFCFD" stroke-width="2.5"/>
+  <path d="M96 176C200 168 380 168 470 176" stroke="#FAFCFD" stroke-width="3" stroke-linecap="round" fill="none" opacity=".6"/>
+  <circle cx="452" cy="208" r="25" fill="url(#bolt)" stroke="#FAFCFD" stroke-width="2"/>
+  <use href="#miniBolt" x="441" y="193" fill="#FAFCFD" stroke="#1b6d93" stroke-width="1.5" stroke-linejoin="round"/>
+  <text class="t" x="414" y="219" font-size="30" font-weight="800" fill="#FAFCFD" text-anchor="start">خودکار (بهترین سرور)</text>
+  <!-- selected tick -->
+  <circle cx="104" cy="208" r="18" fill="#FAFCFD"/>
+  <path d="M95 208l6 6l12 -12" stroke="#2a8fbd" stroke-width="4.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- rows 2-5: the tunnels -->
+  <g>
+    <rect x="68" y="274" width="430" height="68" rx="20" fill="url(#row)" stroke="#FAFCFD" stroke-opacity=".22" stroke-width="1.5"/>
+    <use href="#f-nl" x="434" y="295"/><use href="#flagFrame" x="434" y="295"/>
+    <text class="t" x="414" y="318" font-size="25" font-weight="600" fill="#FAFCFD" fill-opacity=".85" text-anchor="start">تونل هلند</text>
+    <rect x="68" y="356" width="430" height="68" rx="20" fill="url(#row)" stroke="#FAFCFD" stroke-opacity=".22" stroke-width="1.5"/>
+    <use href="#f-de" x="434" y="377"/><use href="#flagFrame" x="434" y="377"/>
+    <text class="t" x="414" y="400" font-size="25" font-weight="600" fill="#FAFCFD" fill-opacity=".85" text-anchor="start">تونل آلمان</text>
+    <rect x="68" y="438" width="430" height="68" rx="20" fill="url(#row)" stroke="#FAFCFD" stroke-opacity=".22" stroke-width="1.5"/>
+    <use href="#f-fi" x="434" y="459"/><use href="#flagFrame" x="434" y="459"/>
+    <text class="t" x="414" y="482" font-size="25" font-weight="600" fill="#FAFCFD" fill-opacity=".85" text-anchor="start">تونل فنلاند</text>
+    <rect x="68" y="520" width="430" height="68" rx="20" fill="url(#row)" stroke="#FAFCFD" stroke-opacity=".22" stroke-width="1.5"/>
+    <use href="#f-us" x="434" y="541"/><use href="#flagFrame" x="434" y="541"/>
+    <text class="t" x="414" y="564" font-size="25" font-weight="600" fill="#FAFCFD" fill-opacity=".85" text-anchor="start">تونل آمریکا</text>
+    <!-- empty radio for unselected rows -->
+    <g fill="none" stroke="#FAFCFD" stroke-opacity=".35" stroke-width="2.5"><circle cx="104" cy="308" r="13"/><circle cx="104" cy="390" r="13"/><circle cx="104" cy="472" r="13"/><circle cx="104" cy="554" r="13"/></g>
+  </g>
+</g>
+
+<!-- ============ beam: ⚡ row → core ============ -->
+<g fill="none" stroke-linecap="round">
+  <path d="M498 208C580 208 620 300 700 340" stroke="#42BCE8" stroke-width="14" filter="url(#blur8)" opacity=".7"/>
+  <path d="M498 208C580 208 620 300 700 340" stroke="url(#beam)" stroke-width="5"/>
+</g>
+<g fill="#FAFCFD"><circle cx="560" cy="222" r="6"/><circle cx="640" cy="296" r="4"/></g>
+
+<!-- ============ RIGHT: core → four countries ============ -->
+<!-- beams to servers (servers at x 1090, y 30 / 200 / 370 / 540, scale .7 → 105x140) -->
+<g fill="none" stroke-linecap="round">
+  <g filter="url(#blur8)" stroke="#42BCE8" stroke-width="12" opacity=".55">
+    <path d="M880 300C960 200 1010 110 1085 100"/>
+    <path d="M915 340C980 300 1030 275 1085 270"/>
+    <path d="M915 390C980 420 1030 440 1085 440"/>
+  </g>
+  <g stroke="url(#beam)" stroke-width="4.5">
+    <path d="M880 300C960 200 1010 110 1085 100"/>
+    <path d="M915 340C980 300 1030 275 1085 270"/>
+    <path d="M915 390C980 420 1030 440 1085 440"/>
+  </g>
+  <path d="M880 430C960 520 1010 600 1085 610" stroke="#E2A7E9" stroke-width="3" stroke-dasharray="4 14" opacity=".5"/>
+  <!-- reroute: the dead server's traffic goes to a healthy one -->
+  <path d="M1218 600C1262 560 1262 500 1222 470" stroke="#42BCE8" stroke-width="10" filter="url(#blur8)" opacity=".5"/>
+  <path d="M1218 600C1262 560 1262 500 1222 470" stroke="url(#beam)" stroke-width="4" stroke-dasharray="2 11"/>
+  <path d="M1219 486l2 -17l15 9" stroke="#FAFCFD" stroke-width="4.5" stroke-linejoin="round"/>
+</g>
+<g fill="#FAFCFD"><circle cx="985" cy="180" r="5"/><circle cx="1005" cy="290" r="5"/><circle cx="1005" cy="425" r="5"/></g>
+
+<g transform="translate(1090 30) scale(.7)"><use href="#server"/></g>
+<g transform="translate(1090 200) scale(.7)"><use href="#server"/></g>
+<g transform="translate(1090 370) scale(.7)"><use href="#server"/></g>
+<g transform="translate(1090 540) scale(.7)"><use href="#serverDown"/></g>
+<!-- country badges on the servers -->
+<use href="#f-de" x="1072" y="22"/><use href="#flagFrame" x="1072" y="22"/>
+<use href="#f-nl" x="1072" y="192"/><use href="#flagFrame" x="1072" y="192"/>
+<use href="#f-fi" x="1072" y="362"/><use href="#flagFrame" x="1072" y="362"/>
+<g opacity=".55"><use href="#f-us" x="1072" y="532"/><use href="#flagFrame" x="1072" y="532"/></g>
+
+<!-- the ⚡ core -->
+<circle cx="810" cy="365" r="150" fill="#42BCE8" opacity=".25" filter="url(#soft)"/>
+<ellipse cx="810" cy="365" rx="210" ry="62" stroke="url(#rim)" stroke-width="2.2" fill="none" opacity=".5" transform="rotate(-16 810 365)"/>
+<circle cx="810" cy="365" r="118" fill="url(#orb)" stroke="url(#rim)" stroke-width="4"/>
+<circle cx="810" cy="365" r="108" fill="none" stroke="#FAFCFD" stroke-opacity=".25" stroke-width="2"/>
+<g transform="translate(810 365) scale(.78) translate(-642 -360)">
+  <path d="M668 228L568 382H636L606 492L716 330H648L686 228Z" fill="#42BCE8" opacity=".55" filter="url(#blur8)"/>
+  <path d="M668 228L568 382H636L606 492L716 330H648L686 228Z" fill="url(#bolt)" stroke="#FAFCFD" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M664 246L594 362" stroke="#FAFCFD" stroke-width="8" stroke-linecap="round" opacity=".85"/>
+</g>
+<ellipse cx="764" cy="296" rx="48" ry="22" fill="#FAFCFD" opacity=".5" transform="rotate(-32 764 296)"/>
+<ellipse cx="745" cy="318" rx="8" ry="5" fill="#FAFCFD" opacity=".8"/>
+<path d="M870 455C905 438 920 412 924 388" stroke="#E2A7E9" stroke-width="5" stroke-linecap="round" fill="none" opacity=".7"/>
+<circle cx="618" cy="436" r="11" fill="url(#bolt)"/><circle cx="615" cy="432" r="3.5" fill="#FAFCFD"/>
+<circle cx="1000" cy="318" r="7" fill="#E2A7E9"/>
+
+<use href="#spark" x="880" y="120" width="34" height="34"/>
+<use href="#spark" x="690" y="560" width="22" height="22" opacity=".85"/>
+<use href="#spark" x="620" y="70" width="16" height="16" opacity=".7"/>
+<use href="#spark" x="20" y="40" width="18" height="18" opacity=".6"/>
+<use href="#spark" x="540" y="640" width="18" height="18" opacity=".6"/>
+<use href="#spark" x="960" y="620" width="14" height="14" opacity=".7"/>
+</svg>
+</body></html>

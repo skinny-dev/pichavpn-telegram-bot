@@ -19,6 +19,42 @@ export const tags = (list, max = 3) => [...new Set(list.map(tag).filter((t) => t
 /** the plain-text twin of an HTML message (for the fallback) */
 export const stripHtml = (h) => String(h).replace(/<\/?(b|i|u|s|code|pre|tg-spoiler|blockquote|a|tg-emoji)[^>]*>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&')
 
+/** a received message (text + entities, offsets in UTF-16 units like JS strings) → the same message as Telegram HTML:
+ *  bold, italic, underline, strike, spoiler, code, pre, quotes, links and PREMIUM (custom) emoji are kept; the rest is escaped text.
+ *  Telegram guarantees entities are nested or apart, never half-overlapping. */
+const ENT = {
+  bold: () => ['<b>', '</b>'], italic: () => ['<i>', '</i>'], underline: () => ['<u>', '</u>'], strikethrough: () => ['<s>', '</s>'],
+  spoiler: () => ['<tg-spoiler>', '</tg-spoiler>'], code: () => ['<code>', '</code>'],
+  pre: (e) => (e.language ? [`<pre><code class="language-${esc(e.language).replace(/"/g, '')}">`, '</code></pre>'] : ['<pre>', '</pre>']),
+  blockquote: () => ['<blockquote>', '</blockquote>'], expandable_blockquote: () => ['<blockquote expandable>', '</blockquote>'],
+  text_link: (e) => (/^(https?:\/\/|tg:\/\/)/.test(String(e.url)) ? [`<a href="${esc(e.url).replace(/"/g, '&quot;')}">`, '</a>'] : null),
+  text_mention: (e) => (e.user?.id ? [`<a href="tg://user?id=${Number(e.user.id)}">`, '</a>'] : null),
+  custom_emoji: (e) => (/^\d{5,25}$/.test(String(e.custom_emoji_id)) ? [`<tg-emoji emoji-id="${e.custom_emoji_id}">`, '</tg-emoji>'] : null),
+}
+export function entitiesToHtml(text, entities) {
+  text = String(text ?? '')
+  const opens = new Map(), closes = new Map()
+  const list = (Array.isArray(entities) ? entities : []).filter((e) => e && ENT[e.type] && e.length > 0 && e.offset >= 0 && e.offset + e.length <= text.length)
+    .sort((a, b) => a.offset - b.offset || b.length - a.length)
+  for (const e of list) {
+    const t = ENT[e.type](e)
+    if (!t) continue
+    const end = e.offset + e.length
+    if (!opens.has(e.offset)) opens.set(e.offset, [])
+    if (!closes.has(end)) closes.set(end, [])
+    opens.get(e.offset).push(t[0])
+    closes.get(end).unshift(t[1]) // the one opened last closes first
+  }
+  let out = ''
+  for (let k = 0; k <= text.length; k++) {
+    if (closes.has(k)) out += closes.get(k).join('')
+    if (k === text.length) break
+    if (opens.has(k)) out += opens.get(k).join('')
+    out += esc(text[k])
+  }
+  return out
+}
+
 /** send(params) → Telegram result;  tries the HTML text, falls back to the plain text on a formatting error (400) */
 export async function richOrPlain(send, params) {
   const r = await send({ ...params, parse_mode: 'HTML' })

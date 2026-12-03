@@ -2,6 +2,7 @@
 import { J } from '../php.js'
 import { GATEWAY_BTN } from './gateways.js'
 import { MONITOR_BTN } from './monitor.js'
+export const COMPOSER_BTN = '📝 ساخت پست' // the in-bot post composer (composer.js)
 
 export function keyboardAdmin(c) {
   const T = c.T, rule = c.adminRow?.rule
@@ -13,7 +14,7 @@ export function keyboardAdmin(c) {
     [{ text: T.keyboard.financial }, { text: T.keyboard.cronStatus }],
     [{ text: GATEWAY_BTN }, { text: MONITOR_BTN }],
     [{ text: T.keyboard.supportSection }, { text: T.keyboard.educationSection }],
-    [{ text: T.keyboard.botReport }],
+    [{ text: COMPOSER_BTN }, { text: T.keyboard.botReport }],
     [{ text: T.keyboard.generalSettings }, { text: T.keyboard.pendingReceipts }],
     [{ text: T.bottext.open_button }],
     [{ text: '🖥 پنل مدیریت (مینی‌اپ)' }],

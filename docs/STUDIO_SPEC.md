@@ -101,6 +101,9 @@ Applied centrally to every send (including the Studio's): on by default (NewsEmo
 ## 13. Sending to the bot's users (broadcast)
 One job in kv `broadcast:job` (**one at a time**): text or photo caption, the post's buttons, total of non-blocked users, `last_id`, `sent`, `failed`. The `broadcast` cron job (20 s) sends **batches of 25 users repeatedly for ~8 s per run** (thousands of users ≈ minutes). `pump_broadcast` runs ~25 s at once; `cancel_broadcast` removes a stuck job. Blocked users are skipped; failures are counted; the administrator gets a summary when it ends.
 
+## 13b. Composer inside the bot («📝 ساخت پست» or `/post`, main administrator only)
+Code: `lib/admin/composer.js`, test `test/composer_test.mjs`. The admin sends the message as customers should see it (text, or a photo with a caption); its entities become Telegram HTML (`tgfmt.entitiesToHtml`), so **premium emoji**, bold, italic, underline, strike, spoiler, code, quotes and links are kept. A control card then offers: add a button (catalog keys; label optional, a premium emoji at the start of the label becomes the button's icon; colour blue/green/red/plain; `link` asks a URL, `code` the code), remove the last button, the two audience ticks (channel / bot users), new text or photo, cancel the running broadcast (shown only while one runs), **send** (confirmation that names the channel and the number of users). A preview (with the simulation line) is sent to the admin after every change. Draft: kv `composer:<admin id>`. Sending saves an ordinary Studio post (id `bot…`, kind `news`) and calls `publishNow`, so the rules, the mode (sim/test/live) and the broadcast job are the same as in the Mini App.
+
 ## 14. Routes (`studio_*`)
 `state · save · status · delete · upload · send_now · channel_check · test · seed · settings · import · approve_all · emoji_state · emoji_apply · emoji_set · emoji_probe` (+ legacy `lib_set · lib_delete`).
 

@@ -19,6 +19,7 @@ import { fitRoutes, adminFitRoutes } from './fit.js'
 import { pulseRoutes } from './pulse.js'
 import { adminPulseRoutes } from './admin/pulse.js'
 import { adminMenuRoutes } from './admin/menu.js'
+import { composerRoutes } from './admin/composer.js'
 import { starsRoutes } from './routes/stars.js'
 import { miscRoutes } from './routes/misc.js'
 import { lateRoutes } from './routes/late.js'
@@ -52,5 +53,6 @@ export const adminRoutes = [
   ...adminPulseRoutes,
   ...adminPayRoutes,
   ...adminAgentRoutes,
+  ...composerRoutes,
   ...adminMenuRoutes,
 ]
