@@ -195,8 +195,21 @@ for r in json.load(sys.stdin):
   fi
 fi
 
+# 7b) the «⚡ خودکار» load balancer (lb_iran.sh): only when it is installed
+if systemctl is-enabled --quiet haproxy 2>/dev/null && [ -f /etc/picha-lb/env ]; then
+  systemctl is-active --quiet haproxy || add lb_haproxy "لود بالانسر (HAProxy، پورت 8090) خاموش است: کانفیگ «⚡ خودکار» کار نمی‌کند"
+  while IFS=$'\t' read -r key text; do [ -n "$key" ] && add "$key" "$text"; done < <(python3 -c '
+import json, time
+try: d = json.load(open("/var/lib/picha-lb/state.json"))
+except Exception: d = {"at": 0}
+if time.time() - d.get("at", 0) > 180: print("lb_check\tچک‌کنندهٔ لود بالانسر (picha-lb-check) گزارش تازه‌ای ندارد"); raise SystemExit
+if d.get("all_down"): print("lb_all\tلود بالانسر: هیچ کشوری جواب نمی‌دهد (همه نگه داشته شدند)"); raise SystemExit
+for cc, s in d.get("servers", {}).items():
+    if not s.get("in_pool"): print("lb_%s\tلود بالانسر: کشور %s جواب نمی‌دهد و از «⚡ خودکار» کنار گذاشته شد" % (cc, cc.upper()))' 2>/dev/null)
+fi
+
 # 8) disk
-use=$(df -P / | awk 'NR==2 {gsub("%","",$5); print $5}'); [ "${use:-0}" -lt "$DISK_PCT" ] || add disk "دیسک سرور ایران ${use}% پر است"
+use=$(df -P /| awk 'NR==2 {gsub("%","",$5); print $5}'); [ "${use:-0}" -lt "$DISK_PCT" ] || add disk "دیسک سرور ایران ${use}% پر است"
 
 if [ "$MODE" = --print ]; then
   if [ ${#P[@]} -gt 0 ]; then echo "PROBLEMS:"; printf '%s\n' "${P[@]}" | cut -d'|' -f2- | sed 's/^/• /'; else echo "all checks passed"; fi
