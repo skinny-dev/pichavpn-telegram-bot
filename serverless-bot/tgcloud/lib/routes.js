@@ -4,6 +4,7 @@ import { services } from './routes/services.js'
 import { config } from './routes/config.js'
 import { extendRoutes } from './routes/extend.js'
 import { manageRoutes } from './routes/manage.js'
+import { refundRoutes, refundAdminRoutes } from './routes/refund.js'
 import { usertestRoutes } from './routes/usertest.js'
 import { supportRoutes } from './routes/support.js'
 import { buyRoutes } from './routes/buy.js'
@@ -31,6 +32,7 @@ export const routes = [
   ...config,
   ...extendRoutes,
   ...manageRoutes,
+  ...refundRoutes,
   ...usertestRoutes,
   ...supportRoutes,
   ...buyRoutes,
@@ -45,6 +47,7 @@ export const routes = [
 
 // admin.php, for admins, after the customer routes
 export const adminRoutes = [
+  ...refundAdminRoutes,
   ...adminRelayRoutes,
   ...adminGatewayRoutes,
   ...adminMonitorRoutes,

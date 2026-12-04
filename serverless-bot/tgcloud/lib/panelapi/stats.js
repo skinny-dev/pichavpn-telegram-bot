@@ -152,6 +152,9 @@ export async function statsCollect(start, end) {
   // this server has no wallet_withdraw table: refunds are the «low balance by admin» payments
   row = await qOne(`SELECT COUNT(*) c, SUM(CAST(price AS INTEGER)) p ${pay} AND Payment_Method = 'low balance by admin'`, P)
   r.wallet_out = Math.trunc(N(row.c)); r.wallet_out_sum = N(row.p)
+  // card refunds paid by hand (routes/refund.js)
+  try { row = await qOne("SELECT COUNT(*) c, SUM(amount) p FROM refund_request WHERE status = 'paid' AND paid_at BETWEEN ? AND ?", P) } catch { row = {} }
+  r.card_out = Math.trunc(N(row?.c)); r.card_out_sum = N(row?.p)
 
   row = await qOne(`SELECT COUNT(*) c, SUM(CAST(price AS INTEGER)) p FROM Payment_report WHERE Payment_Method = 'capital_injection' AND ${tsPay} BETWEEN ? AND ?`, P)
   r.cap = Math.trunc(N(row.c)); r.cap_sum = N(row.p)
@@ -194,7 +197,7 @@ export async function statsCollect(start, end) {
   r.new_users = Math.trunc(N(row.c))
 
   r.revenue = r.wallet_in_sum + r.admin_in_sum
-  r.net_sales = r.revenue - r.wallet_out_sum
+  r.net_sales = r.revenue - r.wallet_out_sum - r.card_out_sum
   r.gross = r.net_sales - r.cogs_sum
   r.net = r.gross - r.opex_sum
   r.retained = r.net - r.div_sum
@@ -282,6 +285,7 @@ export async function statsReport(key) {
     ...(d.by_method?.length ? ['', '🏦 <b>دریافتی به تفکیک منبع</b>', ...d.by_method.flatMap((m) => ['• ' + statsMethodLabel(m.m) + ' : ' + n(m.c) + ' عدد — ' + n(m.s) + ' تومان' + (d.revenue > 0 ? ' (' + pct(m.s, d.revenue) + '٪)' : ''), ...(m.sub ?? []).map((x) => '   ↳ ' + statsMethodLabel(x.m) + ' : ' + n(x.c) + ' عدد — ' + n(x.s) + ' تومان')])] : []), '',
     '📒 <b>صورت سود و زیان</b>', '• فروش (پول دریافتی) : ' + n(d.revenue) + ' تومان')
   if (d.wallet_out_sum > 0) L.push('• − بازپرداخت به مشتریان : ' + n(d.wallet_out) + ' عدد — ' + n(d.wallet_out_sum) + ' تومان')
+  if (d.card_out_sum > 0) L.push('• − عودت وجه به کارت : ' + n(d.card_out) + ' عدد — ' + n(d.card_out_sum) + ' تومان')
   L.push('• − خرید (بهای تمام‌شده) : ' + n(d.cogs) + ' عدد — ' + n(d.cogs_sum) + ' تومان',
     '= <b>سود ناخالص : ' + n(d.gross) + ' تومان</b>' + (d.net_sales > 0 ? ' (' + pct(d.gross, d.net_sales) + '٪ فروش)' : ''),
     '• − هزینه‌های عملیاتی : ' + n(d.opex) + ' عدد — ' + n(d.opex_sum) + ' تومان')

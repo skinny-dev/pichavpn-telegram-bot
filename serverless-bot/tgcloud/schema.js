@@ -703,6 +703,29 @@ export const wheel_list = table('wheel_list', {
 })
 
 // ---- Serverless-only tables
+// card refunds: the customer asks, an administrator approves the amount (the service is removed), pays by hand and marks it paid.
+// card holds the full card/Sheba only until it is paid; then only the last 4 digits are kept.
+export const refund_request = table('refund_request', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  id_user: text('id_user'),
+  id_invoice: text('id_invoice'),
+  username: text('username'),
+  suggested: integer('suggested'),
+  amount: integer('amount'),
+  card: text('card'),
+  holder: text('holder'),
+  reason: text('reason'),
+  status: text('status'),
+  admin_id: text('admin_id'),
+  note: text('note'),
+  created_at: integer('created_at'),
+  decided_at: integer('decided_at'),
+  paid_at: integer('paid_at'),
+}, (t) => ({
+  refund_request_ix_user: index('refund_request_ix_user').on(t.id_user),
+  refund_request_ix_status: index('refund_request_ix_status').on(t.status),
+}))
+
 // the bot's texts (lang/fa.php + edits), key = dotted path like users.status.active
 export const texts = table('texts', {
   key: text('key').primaryKey(),

@@ -391,6 +391,23 @@ export default {
         "time",
         "reagent"
     ],
+    "refund_request": [
+        "id",
+        "id_user",
+        "id_invoice",
+        "username",
+        "suggested",
+        "amount",
+        "card",
+        "holder",
+        "reason",
+        "status",
+        "admin_id",
+        "note",
+        "created_at",
+        "decided_at",
+        "paid_at"
+    ],
     "referral_links": [
         "id",
         "name",

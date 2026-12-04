@@ -1,5 +1,5 @@
 // My services: list, pages, search by name, a service's page — index.php lines 416–1153
-import { one, all, run, sql } from '../db.js'
+import { one, all, run, sql, kvGet } from '../db.js'
 import { sendmessage, deletemessage, Editmessagetext, telegram } from '../tg.js'
 import { sendStartMessage, step, shop } from '../bot.js'
 import { panelLists, backuserKb } from '../keyboards.js'
@@ -224,6 +224,7 @@ async function servicePage(c, m) {
     }
   }
   const [timeextra, extra, disorder, changeservice, showconfig, removeservice] = await Promise.all(['statustimeextra', 'statusextra', 'statusdisorder', 'statuschangeservice', 'configshow', 'backserviecstatus'].map(shop))
+  const refundOff = await kvGet('refund:off')
   let textinfo
   if (!['active', 'on_hold', 'disabled', 'Unknown'].includes(status)) {
     textinfo = sprintf(S.infoDetailed, statusVar, d.username, inv.Service_location, inv.name_product, lastonline, LastTraffic, used, Remaining, Percent, expirationDate, day, nameconfig)
@@ -244,13 +245,14 @@ async function servicePage(c, m) {
     const namestatus = d.status === 'active' ? S.btnTurnOff : S.btnTurnOn
     const k = {
       updateinfo: [T.keyboard.refreshInfo, 'updateproduct_'], linksub: [S.linksub, 'subscriptionurl_'], config: [S.config, 'config_'],
-      extend: [T.users.extend.title, 'extend_'], changelink: [T.users.changeLink.btnTitle, 'changelink_'], removeservice: [S.removeservice, 'removeserviceuser_'],
+      extend: [T.users.extend.title, 'extend_'], changelink: [T.users.changeLink.btnTitle, 'changelink_'], removeservice: [S.removeservice, 'removeserviceuser_'], refund: ['💸 عودت وجه', 'refundreq_'],
       changenameconfig: [S.btnEditNote, 'changenote_'], Extra_volume: [T.users.extraVolume.sellextra, 'Extra_volume_'], Extra_time: [T.users.extraTime.title, 'Extra_time_'],
       changestatus: [namestatus, 'changestatus_'], transfor: [T.users.transfer.title, 'transfer_'], 'change-location': [T.users.changeLocation.title, 'changeloc_'],
       ekhtelal: [T.keyboard.sendDisruptionReport, 'disorder-'],
     }
     const del = (...keys) => keys.forEach((x) => delete k[x])
-    if (inv.name_product === T.common.labels.testService1) del('transfor', 'Extra_time', 'removeservice')
+    if (inv.name_product === T.common.labels.testService1) del('transfor', 'Extra_time', 'removeservice', 'refund')
+    if (!(Number(inv.price_product) > 0) || /تست/.test(String(inv.name_product ?? '')) || refundOff === '1') del('refund') // card refund (routes/refund.js): paid services only; kv refund:off = 1 hides it
     if (panel.type === 'ibsng' || panel.type === 'mikrotik') del('linksub', 'config', 'extend', 'changestatus', 'change-location', 'changelink', 'Extra_volume', 'Extra_time')
     if (panel.type === 'WGDashboard') del('config', 'changestatus', 'change-location', 'changelink')
     if (panel.status_extend === 'off_extend') del('Extra_time', 'Extra_volume', 'extend')
