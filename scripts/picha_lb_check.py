@@ -5,6 +5,7 @@ For every country it keeps a small private xray CLIENT that goes straight to tha
 NOT through HAProxy) with the shared lb settings, and every 15 s makes one real request through it.
   2 failures in a row  -> the country is taken out of HAProxy (its customers move to the others)
   2 answers in a row   -> it is put back
+  weight               -> new customers go mostly to the FASTEST country (smoothed delay), each stays on its country 30 min
 If EVERY country fails, all are kept in (the problem is then on this side, and an empty pool helps nobody).
 Credentials: the TEST user of CANARY_URL (/etc/picha-monitor/env); shared Reality settings from /etc/picha-lb/env.
 State for the monitor: /var/lib/picha-lb/state.json. Nothing of the link, uuid or keys is printed.
@@ -16,6 +17,8 @@ PROBE = "https://www.gstatic.com/generate_204"
 SOCK = "/run/haproxy/admin.sock"
 STATE = "/var/lib/picha-lb/state.json"
 EVERY, DOWN_AFTER, UP_AFTER = 15, 2, 2
+ALPHA = 0.3        # smoothing of the measured delay (one slow probe does not move customers)
+POWER = 3          # how strongly the fastest country is preferred: weight ~ (fastest / this)^POWER
 
 
 def envfile(path):
@@ -70,6 +73,7 @@ class Exit:
         self.name, self.port, self.socks = name, int(port), 23300 + idx
         self.proc, self.dir = None, None
         self.up, self.fails, self.oks, self.ms, self.applied = True, 0, 0, None, None
+        self.avg, self.weight = None, 100
 
     def start(self, xray, uuid, lb):
         self.stop()
@@ -99,6 +103,7 @@ class Exit:
         p = (r.stdout or "000 0").split()
         ok = p[0] in ("204", "200")
         self.ms = round(float(p[1]) * 1000) if ok else None
+        if ok: self.avg = self.ms if self.avg is None else round(ALPHA * self.ms + (1 - ALPHA) * self.avg)
         if ok:
             self.oks += 1; self.fails = 0
             if not self.up and self.oks >= UP_AFTER: self.up = True
@@ -128,13 +133,17 @@ def main():
         for t in ts: t.start()
         for t in ts: t.join()
         alive = [e for e in exits if e.up]
+        best = min([e.avg for e in alive if e.avg] or [0]) or None
         for e in exits:
             want = "ready" if (e.up or not alive) else "maint"
             haproxy(f"set server exits/{e.name} state {want}")  # applied every round: survives a HAProxy restart
             e.applied = want
+            # the faster the country (smoothed delay from this server), the bigger its share of NEW customers; 1..256
+            e.weight = max(1, min(256, round(256 * (best / e.avg) ** POWER))) if (best and e.avg) else 100
+            haproxy(f"set server exits/{e.name} weight {e.weight}")
         try:
             os.makedirs(os.path.dirname(STATE), exist_ok=True)
-            json.dump({"at": int(time.time()), "all_down": not alive, "servers": {e.name: {"up": e.up, "in_pool": e.applied == "ready", "ms": e.ms, "fails": e.fails} for e in exits}}, open(STATE + ".tmp", "w"))
+            json.dump({"at": int(time.time()), "all_down": not alive, "servers": {e.name: {"up": e.up, "in_pool": e.applied == "ready", "ms": e.ms, "avg_ms": e.avg, "weight": e.weight, "fails": e.fails} for e in exits}}, open(STATE + ".tmp", "w"))
             os.replace(STATE + ".tmp", STATE)
         except OSError:
             pass

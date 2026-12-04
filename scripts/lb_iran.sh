@@ -3,7 +3,7 @@
 #   customer → Iran :8090 (HAProxy, plain TCP, nothing is decrypted)
 #            → 127.0.0.1:1819x (a port added to each country's BackPack tunnel, "1819x=8095")
 #            → that node's inbound lb-<cc> on 8095 (same Reality key / sni / path on every node, so any node accepts the same config)
-# Each customer stays on one country (hash of the source IP). picha-lb-check makes a real request through every country
+# New customers go to the fastest country (weights from the measured delay); each stays on its country for 30 min (stick on source IP). picha-lb-check makes a real request through every country
 # every 15 s and takes a dead one out of the pool (its customers move to the others), and puts it back when it answers again.
 # Nothing of xray, port 443 or the existing tunnels' own ports is touched by this script.
 #   bash lb_iran.sh install     install / update HAProxy + the checker (keys from /etc/picha-lb/env)
@@ -55,10 +55,13 @@ frontend lb
   bind :$LB_PORT
   default_backend exits
 backend exits
-  balance source
-  hash-type consistent
+  # new customers go to the FASTEST country (weights set every 15 s by picha-lb-check from the measured delay);
+  # a customer stays on the same country for 30 min of activity, so a session is never split; a dead country is skipped
+  balance roundrobin
+  stick-table type ip size 500k expire 30m
+  stick on src
 C
-for b in $BACKENDS; do echo "  server ${b%%:*} 127.0.0.1:${b##*:}"; done
+for b in $BACKENDS; do echo "  server ${b%%:*} 127.0.0.1:${b##*:} weight 100"; done
 } > "$CFG.new"
 haproxy -c -f "$CFG.new" >/dev/null
 mv "$CFG.new" "$CFG"

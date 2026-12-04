@@ -4,7 +4,7 @@ One config in every subscription (host «⚡ خودکار (بهترین سرور
 Germany, Netherlands, Finland and USA, with automatic failover. Installed 2026-12-03.
 
 ```
-customer ─► Iran 95.38.38.14:8090  HAProxy (TCP only, nothing decrypted, sticky by source IP)
+customer ─► Iran 95.38.38.14:8090  HAProxy (TCP only, nothing decrypted, fastest country first, sticky 30 min by source IP)
               ├─► 127.0.0.1:18195 ─ de-reverse tunnel ─► DE node :8095 (inbound lb-de)
               ├─► 127.0.0.1:18196 ─ nl-reverse        ─► NL node :8095 (lb-nl)
               ├─► 127.0.0.1:18197 ─ finland-aeza-hybrid ► FI node :8095 (lb-fi)
@@ -17,6 +17,9 @@ customer ─► Iran 95.38.38.14:8090  HAProxy (TCP only, nothing decrypted, sti
 - `picha-lb-check` (Iran) makes a real request through every country every 15 s: 2 failures → taken out of HAProxy
   (its customers move to the others), 2 answers → back in. If every country fails, all stay in.
   State: `/var/lib/picha-lb/state.json`. `picha-monitor` alerts in the bot when a country is out or the checker is silent.
+- **Fastest first (2026-12-03):** the checker smooths each country's delay (from Iran, the only leg that differs between
+  countries) and sets HAProxy weights `256 × (fastest / this)^3`; new customers go mostly to the fastest, each stays on its
+  country for 30 min of activity (`stick on src`), existing connections are never moved. Before: `/root/haproxy.cfg.before-weights` (Iran).
 - Poland is not in the pool (slowest tunnel, different tunnel type).
 
 ## Commands (Iran)
