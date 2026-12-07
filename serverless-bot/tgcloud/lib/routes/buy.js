@@ -7,7 +7,7 @@ import { checkActiveBtn, backuserKb, panelLists } from '../keyboards.js'
 import { dataUser, createUserFor } from '../panel.js'
 import {
   savedata, userData, keyboardProduct, keyboardCategory, keyboardTimeCategory, customPlanPrice, customPricePrompt,
-  promoInvoiceParts, promoQuote, promoApplyQuote, deductBalance, addBalance, stepPaymentKb, soldOutCategoryKeys, categoryOffKey, productName
+  promoInvoiceParts, promoQuote, promoApplyQuote, deductBalance, addBalance, stepPaymentKb, soldOutCategoryKeys, categoryOffKey, productName, isHidden
 } from '../catalog.js'
 import { generateUsername, usernameMethodKey, sendMessageService } from '../service.js'
 import { jdate, phpRound } from '../fmt.js'
@@ -228,7 +228,7 @@ export const buyRoutes = [
       const m = /^prodcutservices?(?:om)?_([^-]+)/.exec(c.datain)
       if (m) {
         const p = await one(sql`SELECT status_product, category FROM product WHERE code_product = ${m[1]} ORDER BY id LIMIT 1`)
-        sold = !!p && ((p.status_product ?? '') === 'disable' || (await soldOutCategoryKeys()).includes(categoryOffKey(p.category ?? '')))
+        sold = !!p && ((p.status_product ?? '') === 'disable' || isHidden(p.status_product) || (await soldOutCategoryKeys()).includes(categoryOffKey(p.category ?? '')))
       }
     }
     if (!sold) return false

@@ -22,7 +22,7 @@ export function orderGroupExpr() {
   return `CASE${when} ELSE 'other' END`
 }
 const AGENTS = { f: 'کاربر عادی', n: 'نماینده عادی', n2: 'نماینده پیشرفته' }
-const SALE = { active: 'موجود', disable: 'ناموجود' }
+const SALE = { active: 'موجود', disable: 'ناموجود (با 🔴 نشان داده می‌شود)', hidden: 'غیرفعال (برای مشتری نمایش داده نمی‌شود)' } // catalog.js isHidden
 
 async function orderCategories() {
   const o = {}

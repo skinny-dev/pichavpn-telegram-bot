@@ -58,8 +58,14 @@ export async function sortProductRows(rows, mode = null) {
 
 // ---------------------------------------------------------------- categories
 export const categoryOffKey = (remark) => String(remark ?? '').trim().toLowerCase()
+// sale status of a product (status_product) or a category (status): active = for sale · disable = shown as «🔴 ناموجود» · hidden = غیرفعال, not shown to customers at all
+export const isHidden = (s) => String(s ?? '').trim().toLowerCase() === 'hidden'
+/** categories a customer cannot buy from: sold out or hidden (a tap on an old button of either is refused) */
 export async function soldOutCategoryKeys() {
-  return (await all(sql`SELECT remark FROM category WHERE status = 'disable'`)).map((r) => categoryOffKey(r.remark))
+  return (await all(sql`SELECT remark FROM category WHERE status IN ('disable', 'hidden')`)).map((r) => categoryOffKey(r.remark))
+}
+export async function hiddenCategoryKeys() {
+  return (await all(sql`SELECT remark FROM category WHERE status = 'hidden'`)).map((r) => categoryOffKey(r.remark))
 }
 
 // ---------------------------------------------------------------- promotions
@@ -136,9 +142,10 @@ export async function keyboardProduct(c, location, rows, pricediscount, datakeyb
   const showPrice = await shop('statusshowprice')
   const tail = valuetow != null ? `-${valuetow}` : ''
   let countorder = null
-  const soldOut = await soldOutCategoryKeys()
+  const soldOut = await soldOutCategoryKeys(), hiddenCats = await hiddenCategoryKeys()
   for (const r0 of await sortProductRows(rows)) {
     const r = { ...r0 }
+    if (isHidden(r.status_product) || hiddenCats.includes(categoryOffKey(r.category))) continue // غیرفعال: not shown at all
     const hide = parse(r.hide_panel)
     if (Array.isArray(hide) && hide.map(String).includes(String(location))) continue
     if (r.one_buy_status === '1' || r.one_buy_status === 1) {
@@ -170,8 +177,8 @@ export async function keyboardProduct(c, location, rows, pricediscount, datakeyb
 export async function keyboardCategory(c, location, agent, backuser = 'backuser', prefix = 'categorynames_', oneBuyOnly = false) {
   const T = c.T
   const rows = oneBuyOnly
-    ? await all(sql`SELECT category, COUNT(*) AS c FROM product WHERE (Location = ${location} OR Location = '/all') AND agent = ${agent} AND one_buy_status = '0' GROUP BY category`)
-    : await all(sql`SELECT category, COUNT(*) AS c FROM product WHERE (Location = ${location} OR Location = '/all') AND agent = ${agent} GROUP BY category`)
+    ? await all(sql`SELECT category, COUNT(*) AS c FROM product WHERE (Location = ${location} OR Location = '/all') AND agent = ${agent} AND one_buy_status = '0' AND COALESCE(status_product, '') <> 'hidden' GROUP BY category`)
+    : await all(sql`SELECT category, COUNT(*) AS c FROM product WHERE (Location = ${location} OR Location = '/all') AND agent = ${agent} AND COALESCE(status_product, '') <> 'hidden' GROUP BY category`) // a category whose products are all غیرفعال is not shown
   const counts = {}
   for (const r of rows) { const k = categoryOffKey(r.category); counts[k] = (counts[k] ?? 0) + Number(r.c) }
   const cats = await all(sql`SELECT * FROM category ORDER BY (CAST(sort_order AS INTEGER) <= 0), CAST(sort_order AS INTEGER), id`)
@@ -179,6 +186,7 @@ export async function keyboardCategory(c, location, agent, backuser = 'backuser'
   const kb = { inline_keyboard: [] }
   for (const row of cats) {
     if (!counts[categoryOffKey(row.remark)]) continue
+    if (isHidden(row.status)) continue // غیرفعال
     const label = await catalogLabel('category', row, row.remark)
     if (soldOut.includes(categoryOffKey(row.remark))) { kb.inline_keyboard.push([{ text: label + ' | ' + (T.keyboard.productSoldOut || '🔴 ناموجود'), callback_data: 'categorysoldout' }]); continue }
     kb.inline_keyboard.push([{ text: label, callback_data: prefix + row.id }])
@@ -199,7 +207,9 @@ const DURATIONS = [['1', '1day'], ['7', '7day'], ['31', '1'], ['30', '1'], ['61'
 /** keyboardTimeCategory() */
 export async function keyboardTimeCategory(c, namePanel, agent, cb = 'producttime_', back = 'backuser', custom = false, extendBtn = false) {
   const T = c.T
-  const have = new Set((await all(sql`SELECT Service_time FROM product WHERE (Location = ${namePanel} OR Location = '/all') AND agent = ${agent}`)).map((r) => String(r.Service_time ?? '')))
+  const hiddenCats = await hiddenCategoryKeys()
+  const have = new Set((await all(sql`SELECT Service_time, category FROM product WHERE (Location = ${namePanel} OR Location = '/all') AND agent = ${agent} AND COALESCE(status_product, '') <> 'hidden'`))
+    .filter((r) => !hiddenCats.includes(categoryOffKey(r.category))).map((r) => String(r.Service_time ?? ''))) // only durations that still have a product a customer can see
   // in_array("1", $list) is loose: "01" or " 1" would match too; the stored values are plain numbers
   const has = (v) => [...have].some((h) => h === v || (h.trim() !== '' && !Number.isNaN(Number(h)) && Number(h) === Number(v)))
   const kb = { inline_keyboard: [] }
