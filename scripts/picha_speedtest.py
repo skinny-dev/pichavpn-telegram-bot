@@ -7,7 +7,8 @@ nothing of the node's xray is touched), then through that config:
   - one download      -> the speed (Mbit/s)
 It uses the traffic of the subscription it is given: use a TEST user's link.
 
-  python3 picha_speedtest.py [--mb 5] [--only <text in the name or host>] [--json] [--direct] [--save <file>]
+  python3 picha_speedtest.py [--mb 5] [--only <text in the name or host>] [--json] [--direct] [--save <file>] [--map name=ip ...]
+  --map: test a config against another server (e.g. a new node before its DNS moves); SNI/Reality keys stay as in the subscription
 The link comes from CANARY_URL in /etc/picha-monitor/env (or the environment). Nothing is printed of the link, uuid or keys.
 """
 import base64, json, os, re, subprocess, sys, tempfile, time, urllib.parse, glob
@@ -15,6 +16,7 @@ import base64, json, os, re, subprocess, sys, tempfile, time, urllib.parse, glob
 SUB_NAME = "dmc.theownlypwcha.top"
 PROBE = "https://www.gstatic.com/generate_204"
 DOWN = "https://speed.cloudflare.com/__down?bytes=%d"
+MAP = {}  # --map name=ip: the address the test connects to instead of name
 
 
 def env():
@@ -78,7 +80,11 @@ def outbound(link):
         stream["tcpSettings"] = {"header": {"type": "http", "request": {"path": [q.get("path", "/")], "headers": {"Host": [q.get("host", "")]}}}}
     user = {"id": u.username, "encryption": q.get("encryption", "none")}
     if q.get("flow"): user["flow"] = q["flow"]
-    return {"protocol": "vless", "settings": {"vnext": [{"address": u.hostname, "port": u.port, "users": [user]}]}, "streamSettings": stream}, f"{net}/{sec}", f"{u.hostname}:{u.port}", urllib.parse.unquote(u.fragment)
+    # --map name=ip or name:port=ip:port (the second form also changes the port, e.g. to test a new tunnel on another port)
+    tgt = MAP.get(f"{u.hostname}:{u.port}") or MAP.get(u.hostname) or u.hostname
+    addr, port = (tgt.rsplit(":", 1)[0], int(tgt.rsplit(":", 1)[1])) if re.search(r":\d+$", tgt) else (tgt, u.port)
+    moved = (addr, port) != (u.hostname, u.port)
+    return {"protocol": "vless", "settings": {"vnext": [{"address": addr, "port": port, "users": [user]}]}, "streamSettings": stream}, f"{net}/{sec}", f"{u.hostname}:{u.port}" + (f"→{addr}:{port}" if moved else ""), urllib.parse.unquote(u.fragment)
 
 
 def curl(port, url, max_time, out="/dev/null"):
@@ -123,6 +129,8 @@ def main():
     a = sys.argv[1:]
     mb = int(a[a.index("--mb") + 1]) if "--mb" in a else int(env().get("SPEED_MB") or 5)
     only = a[a.index("--only") + 1] if "--only" in a else ""
+    for i, x in enumerate(a):
+        if x == "--map" and i + 1 < len(a) and "=" in a[i + 1]: k, v = a[i + 1].split("=", 1); MAP[k] = v
     url = env().get("CANARY_URL", "")
     if SUB_NAME not in url: sys.exit("no CANARY_URL (a TEST user's link) in /etc/picha-monitor/env")
     xray = xray_bin()
