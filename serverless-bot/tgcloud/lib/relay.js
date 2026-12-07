@@ -36,7 +36,11 @@ async function onVariza(c, ev) {
   if (secret === '' || secret === '0') return 'not configured'
   let sig = String(ev.headers?.['x-webhook-signature'] ?? '')
   if (sig.startsWith('sha256=')) sig = sig.slice(7)
-  if (!same(await hmacHex(secret, String(ev.body ?? '')), sig)) return 'invalid signature'
+  if (!same(await hmacHex(secret, String(ev.body ?? '')), sig)) {
+    if (/payment\.paid/.test(String(ev.body ?? ''))) await kvSet('variza:last_badsig', String(now())) // a real-looking event we cannot trust: the secret differs (varizaSilent tells the administrators)
+    return 'invalid signature'
+  }
+  await kvSet('variza:last_webhook', String(now())) // Variza's automatic confirmation is alive (varizaSilent watches this)
   let d = null
   try { d = JSON.parse(ev.body) } catch { d = null }
   if (!d || typeof d !== 'object') return 'invalid json'

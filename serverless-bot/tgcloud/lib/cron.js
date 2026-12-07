@@ -219,7 +219,8 @@ const JOBS = [
   ['payment_expire', 300, paymentExpire],
   ['alert_balance', 120, alertBalance],
   ['pendingnudge', 60, pendingNudge],
-  ['receiptwatch', 1800, receiptWatch],
+  ['receiptwatch', 300, receiptWatch],
+  ['varizasilent', 300, varizaSilent],
   ['on_hold', 900, onHold],
   ['statusday', 300, statusDay],
   ['optimize_order', 1800, optimizeOrder],
@@ -236,27 +237,55 @@ export async function bfEnd() {
 }
 
 // ---------- receipts waiting for a person: a customer who sent a receipt (Variza manual receipt, card, top-up) must not wait for days.
-// Every 30 minutes, daytime in Tehran (09–22): ONE digest to the administrators listing receipts older than 2 hours; each order is mentioned at most once per 24 h,
-// nothing is changed and no customer is messaged. kv: receiptwatch:on ('0' = off) · rw:<order> = last time it was listed.
+// Every 5 minutes, 08:00–24:00 Tehran: ONE digest to the administrators listing receipts sent more than 10 minutes ago (kv receiptwatch:after_min) and still undecided;
+// an order is listed again every 2 hours while it waits (older than 3 days: once a day). Nothing is changed and no customer is messaged.
+// kv: receiptwatch:on ('0' = off) · receiptwatch:after_min · rw:<order> = last time it was listed. (It was 2 hours / 09–22 / once a day: customers waited for hours.)
+const receiptTs = (r) => reportTs({ time: r.at_updated || r.time }) // when the receipt was SENT (at_updated), not when the order was made
 export async function receiptWatch() {
   if ((await kvGet('receiptwatch:on')) === '0') return
   const t = now(), h = tehranParts(t).hour
-  if (h < 9 || h >= 22) return
-  const rows = await all(sql`SELECT id_order, id_user, time, price, Payment_Method AS m, id_invoice FROM Payment_report WHERE payment_Status = 'waiting' ORDER BY id DESC LIMIT 60`)
+  if (h < 8) return
+  const after = Math.max(1, intval(await kvGet('receiptwatch:after_min')) || 10) * 60
+  const rows = await all(sql`SELECT id_order, id_user, time, at_updated, price, Payment_Method AS m, id_invoice FROM Payment_report WHERE payment_Status = 'waiting' ORDER BY id DESC LIMIT 60`)
   const due = []
   for (const r of rows) {
-    if (t - reportTs(r) < 2 * 3600) continue
-    if (t - intval(await kvGet('rw:' + r.id_order)) < 24 * 3600) continue
+    const age = t - receiptTs(r)
+    if (age < after) continue
+    if (t - intval(await kvGet('rw:' + r.id_order)) < (age > 3 * 86400 ? 24 : 2) * 3600) continue
     due.push(r)
   }
   if (!due.length) return
-  due.sort((a, b) => reportTs(a) - reportTs(b))
+  due.sort((a, b) => receiptTs(a) - receiptTs(b))
   const kindOf = (inv) => (/^getextenduser\|/.test(inv) ? 'تمدید' : /^getconfigafterpay\|/.test(inv) ? 'خرید' : 'شارژ/سایر')
-  const fmtAge = (s) => (s >= 86400 ? Math.floor(s / 86400) + ' روز' : Math.floor(s / 3600) + ' ساعت')
-  const lines = due.slice(0, 10).map((r) => `• <code>${String(r.id_order).replace(/[<>&]/g, '')}</code> · ${fmtAge(t - reportTs(r))} · ${numberFormat(intval(r.price))} · ${String(r.m ?? '').replace(/[<>&]/g, '')} · ${kindOf(String(r.id_invoice ?? ''))}`)
-  const text = `⏳ <b>${due.length} رسید بیش از ۲ ساعت منتظر تصمیم است</b>\n\n${lines.join('\n')}${due.length > 10 ? `\n… و ${due.length - 10} مورد دیگر` : ''}\n\nلطفاً در پنل «پرداخت‌ها» هر کدام را تأیید یا رد کنید. اگر واریز در درگاه/حساب دیده نشد، رد کنید تا مشتری بداند.`
+  const fmtAge = (s) => (s >= 86400 ? Math.floor(s / 86400) + ' روز' : s >= 3600 ? Math.floor(s / 3600) + ' ساعت' : Math.floor(s / 60) + ' دقیقه')
+  const lines = due.slice(0, 10).map((r) => `• <code>${String(r.id_order).replace(/[<>&]/g, '')}</code> · ${fmtAge(t - receiptTs(r))} · ${numberFormat(intval(r.price))} · ${String(r.m ?? '').replace(/[<>&]/g, '')} · ${kindOf(String(r.id_invoice ?? ''))}`)
+  const text = `⏳ <b>${due.length} رسید منتظر تصمیم است</b> (مشتری منتظر است)\n\n${lines.join('\n')}${due.length > 10 ? `\n… و ${due.length - 10} مورد دیگر` : ''}\n\nلطفاً در پنل «پرداخت‌ها» هر کدام را تأیید یا رد کنید. اگر واریز در درگاه/حساب دیده نشد، رد کنید تا مشتری بداند.`
   await notifyAdmins(text)
   for (const r of due) await kvSet('rw:' + r.id_order, String(t))
+}
+
+// ---------- Variza's automatic confirmation has gone quiet: Variza confirms only when its Android app / iPhone shortcut on the phone of the
+// destination card reads the bank SMS. When that phone or app stops, nothing is confirmed and every customer waits for a person.
+// Seen as: 2+ Variza receipts sent in the last hour by customers (they paid) and no valid Variza webhook since the first of them → ONE alarm,
+// at most every 3 hours. Also when webhooks arrive with a signature we cannot check (the webhook secret differs). kv: varizasilent:on ('0' = off).
+export async function varizaSilent() {
+  if ((await kvGet('varizasilent:on')) === '0') return
+  const t = now(), lastOk = intval(await kvGet('variza:last_webhook')), lastBad = intval(await kvGet('variza:last_badsig'))
+  if (t - intval(await kvGet('varizasilent:at')) < 3 * 3600) return
+  const ago = (s) => (!s ? 'هرگز' : s < 3600 ? Math.floor(s / 60) + ' دقیقه پیش' : s < 86400 ? Math.floor(s / 3600) + ' ساعت پیش' : Math.floor(s / 86400) + ' روز پیش')
+  let text = null
+  if (lastBad > lastOk && t - lastBad < 3600) {
+    text = `🔴 <b>تأیید خودکار واریزا کار نمی‌کند: امضای وب‌هوک نمی‌خواند</b>\n\nواریزا پرداخت را خبر می‌دهد ولی «کلید وب‌هوک» در ربات با پروفایل واریزا یکی نیست، پس ربات به آن اعتماد نمی‌کند.\nکلید وب‌هوک را در پروفایل واریزا ببینید و در تنظیمات درگاه ربات (variza_webhook_secret) همان را بگذارید.\nتا آن موقع رسیدها را از «پرداخت‌ها» تأیید کنید.`
+  } else {
+    const rows = await all(sql`SELECT at_updated FROM Payment_report WHERE Payment_Method = 'variza' AND payment_Status IN ('waiting', 'paid') AND at_updated IS NOT NULL ORDER BY id DESC LIMIT 30`)
+    const sent = rows.map((r) => reportTs({ time: r.at_updated })).filter((s) => s > 0 && t - s < 3600 && t - s > 5 * 60 && s > lastOk)
+    if (sent.length >= 2) {
+      text = `🔴 <b>تأیید خودکار واریزا کار نمی‌کند</b>\n\n${sent.length} مشتری در یک ساعت گذشته رسید واریزا فرستاده‌اند ولی از واریزا هیچ تأییدی نرسیده (آخرین تأیید خودکار: ${ago(lastOk ? t - lastOk : 0)}).\n\nواریزا پرداخت را با <b>برنامهٔ واریزا روی گوشیِ صاحب کارت مقصد</b> (اندروید یا شورت‌کات آیفون) از روی پیامک بانک می‌فهمد. لطفاً:\n۱. گوشی روشن و به اینترنت وصل باشد.\n۲. برنامهٔ واریزا باز و متصل باشد و اجازهٔ خواندن پیامک داشته باشد.\n۳. پیامک‌های بانک روی همان گوشی برسد.\n\nتا آن موقع رسیدها را از «پرداخت‌ها» تأیید کنید.`
+    }
+  }
+  if (!text) return
+  await notifyAdmins(text)
+  await kvSet('varizasilent:at', String(t))
 }
 
 // ---------- pending orders: after 5 minutes of waiting the customer gets one friendly question («سفارشتون براتون ارسال شده؟»), once per order

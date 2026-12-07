@@ -15,14 +15,14 @@ const tehran = (t) => new Date((t + 12600) * 1000).toISOString().slice(0, 19).re
 await db.run(sql`DELETE FROM Payment_report`); await db.run(sql`DELETE FROM kv WHERE key LIKE 'rw:%' OR key = 'receiptwatch:on'`)
 await db.run(sql`DELETE FROM admin`); await db.run(sql`INSERT INTO admin (id_admin, rule) VALUES ('5550001', 'administrator'), ('5550002', 'support')`)
 const order = (id, ageH, st, inv = 'getconfigafterpay|svc') => db.run(sql`INSERT INTO Payment_report (id_user, id_order, time, price, payment_Status, Payment_Method, id_invoice) VALUES ('7701', ${id}, ${tehran(nowT - ageH * 3600)}, '60000', ${st}, 'variza', ${inv})`)
-await order('w-young', 1, 'waiting'); await order('w-old', 30, 'waiting'); await order('w-renew', 5, 'waiting', 'getextenduser|svc'); await order('w-paid', 40, 'paid'); await order('w-unpaid', 40, 'Unpaid')
-const day = tehranParts(nowT).hour >= 9 && tehranParts(nowT).hour < 22
+await order('w-young', 0.05, 'waiting'); await order('w-old', 30, 'waiting'); await order('w-renew', 5, 'waiting', 'getextenduser|svc'); await order('w-paid', 40, 'paid'); await order('w-unpaid', 40, 'Unpaid')
+const day = tehranParts(nowT).hour >= 8
 const digests = () => calls.filter(([m, p]) => /sendmessage/i.test(m) && /منتظر تصمیم/.test(String(p.text)))
 calls.length = 0; await receiptWatch()
 if (day) {
   check('daytime: ONE digest, to the administrator only', digests().length === 1 && String(digests()[0][1].chat_id) === '5550001', JSON.stringify(digests().map((d) => d[1].chat_id)))
   const txt = String(digests()[0][1].text)
-  check('lists the old and the 5-hour renewal receipts, not the 1-hour one, not paid/unpaid', /w-old/.test(txt) && /w-renew/.test(txt) && !/w-young|w-paid|w-unpaid/.test(txt) && /2 رسید/.test(txt.replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))) || /۲ رسید/.test(txt), txt)
+  check('lists the old and the 5-hour renewal receipts, not the 3-minute one, not paid/unpaid', /w-old/.test(txt) && /w-renew/.test(txt) && !/w-young|w-paid|w-unpaid/.test(txt) && /2 رسید/.test(txt.replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))) || /۲ رسید/.test(txt), txt)
   check('the oldest is listed first', txt.indexOf('w-old') < txt.indexOf('w-renew'))
   check('each listed order is remembered', !!(await kvGet('rw:w-old')) && !!(await kvGet('rw:w-renew')) && !(await kvGet('rw:w-young')))
   calls.length = 0; await receiptWatch()

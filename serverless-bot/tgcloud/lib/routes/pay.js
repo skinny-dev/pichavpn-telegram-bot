@@ -361,6 +361,24 @@ export const payRoutes = [
     await run(sql`UPDATE user SET Processing_value = ${m[1]} WHERE id = ${c.from_id}`)
     return true
   },
+  // a receipt photo sent WITHOUT pressing «I paid, send the receipt» first: it used to get «invalid command» (or silence without a caption).
+  // When the customer has an open Variza / card order from the last 24 hours, the photo is taken as that order's receipt (the route below).
+  async (c) => {
+    if (!c.photo || c.isAdmin || c.user.step === 'cart_to_cart_user' || !['home', '', null, undefined].includes(c.user.step)) return false
+    if (c.update.message?.media_group_id !== undefined) return false
+    const B = c.T.users.Balance
+    const openOrder = () => one(sql`SELECT * FROM Payment_report WHERE id_user = ${c.from_id} AND payment_Status IN ('Unpaid', 'waiting', 'paid')
+      AND Payment_Method IN ('variza', 'cart to cart') AND time > ${tehranDate(time() - 24 * 3600)} ORDER BY id DESC LIMIT 1`)
+    let o = await openOrder()
+    if (!o) return false
+    if (o.Payment_Method === 'variza' && o.payment_Status === 'Unpaid') { await pullRelay(c, true); o = (await openOrder()) || o } // Variza may have confirmed it already
+    if (o.payment_Status === 'paid') { await sendmessage(c.from_id, B.alreadyConfirmed, c.keyboard, 'HTML'); return true }
+    if (o.payment_Status === 'waiting') { await sendmessage(c.from_id, B.varizaReceiptWaiting || '✅ رسید شما قبلاً ثبت شده است.', c.keyboard, 'HTML'); return true }
+    await step(c, 'cart_to_cart_user')
+    await run(sql`UPDATE user SET Processing_value = ${o.id_order} WHERE id = ${c.from_id}`)
+    c.user.step = 'cart_to_cart_user'; c.user.Processing_value = o.id_order
+    return false // the receipt route right below sends it to the administrators
+  },
   // the receipt photo: to every admin with approve / reject buttons
   async (c) => {
     if (c.user.step !== 'cart_to_cart_user') return false
