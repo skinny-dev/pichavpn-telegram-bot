@@ -1,6 +1,7 @@
 // Keyboards of keyboard.php that the customer side uses. Built once per update from the same inputs:
 // the setting row, the user row as read BEFORE the new-user insert (keyboard.php runs first in PHP), and the admin row.
-import { J } from './php.js'
+import { J, isBase64, b64decodeStrict, utf8, urldecode } from './php.js'
+import { all, sql } from './db.js'
 
 const REPLACE_KEYS = {
   text_usertest: 'userTest', text_Purchased_services: 'purchasedServices', text_support: 'support', text_help: 'help',
@@ -83,7 +84,6 @@ const hidden = (p, fromId) => {
 }
 export async function panelLists(c) {
   if (c._panelLists) return c._panelLists
-  const { all, sql } = await import('./db.js')
   const T = c.T, users = c.usersBefore || { step: '', agent: '', Processing_value_four: '' }
   const allPanels = await all(sql`SELECT * FROM marzban_panel`)
   const active = allPanels.filter((p) => p.status === 'active' && [users.agent, 'all'].includes(p.agent))
@@ -152,7 +152,6 @@ export function backuserKb(c) {
 
 /** keyboard_config(): one button per config (name from the link), all, back */
 export async function keyboardConfig(T, links, idInvoice, backActive = true) {
-  const { isBase64, b64decodeStrict, utf8, urldecode } = await import('./php.js')
   const kb = { inline_keyboard: [[{ text: T.keyboard.config, callback_data: 'none' }, { text: T.keyboard.configName, callback_data: 'none' }]] }
   links.forEach((config, i) => {
     const sp = String(config).split('://')

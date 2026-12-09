@@ -4,7 +4,7 @@ import { sha1Hex } from './hash.js'
 import { one, all, run, sql } from './db.js'
 import { sendmessage, telegram } from './tg.js'
 import { directPayment } from './directpay.js'
-import { numberFormat, intval } from './php.js'
+import { numberFormat, intval, sprintf } from './php.js'
 
 const OPEN = ['Unpaid', 'waiting']
 export function smsNormalizeDigits(s) {
@@ -144,7 +144,7 @@ export async function smsApproveOrder(c, order) {
   if (String(cash) !== '0' && u) {
     const bonus = (Number(order.price) * Number(cash)) / 100
     await run(sql`UPDATE user SET Balance = ${intval(u.Balance) + bonus} WHERE id = ${u.id}`)
-    await sendmessage(u.id, (await import('./php.js')).sprintf(c.T.users.Balance.giftDeposit, bonus), null, 'HTML')
+    await sendmessage(u.id, sprintf(c.T.users.Balance.giftDeposit, bonus), null, 'HTML')
   }
   const S = (await one(sql`SELECT Channel_Report FROM setting LIMIT 1`)) || {}
   if (String(S.Channel_Report ?? '').length > 0) {

@@ -3,7 +3,7 @@
 import { gatewayDownSet } from './gatepause.js'
 import { one, all, run, sql, kvGet } from './db.js'
 import { catalogLabel, emojiConfig } from './emoji.js'
-import { numberFormat, intval, J, time, productName, hasNameTokens, nameMatchesProduct } from './php.js'
+import { numberFormat, intval, J, time, productName, hasNameTokens, nameMatchesProduct, sprintf } from './php.js'
 import { phpRound } from './fmt.js'
 import { shop } from './bot.js'
 
@@ -320,7 +320,6 @@ export async function customPlanPrice(c, panel, agent, gb, days) {
 }
 /** customPricePrompt($fmt, $panel, $agent, $kind, $flatValue, ...$rest) */
 export async function customPricePrompt(c, fmt, panel, agent, kind, flatValue, ...rest) {
-  const { sprintf } = await import('./php.js')
   const model = await panelModel(c, panel && typeof panel === 'object' ? panel : {}, String(agent || 'f'))
   if (!model) return sprintf(fmt, flatValue, ...rest)
   const step = (await customPriceConfig()).step
